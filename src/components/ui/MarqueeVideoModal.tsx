@@ -2,7 +2,7 @@ import { AnimatePresence, motion } from 'framer-motion'
 import { X } from 'lucide-react'
 import { useEffect, useRef } from 'react'
 import { MARQUEE_VIDEO_PLAYBACK_RATE } from '../../data/profile'
-import { isWeChatBrowser, useWeChatVideoAttrs } from '../../lib/wechatEnv'
+import { isWeChatBrowser, playWeChatVideo, useWeChatVideoAttrs } from '../../lib/wechatEnv'
 
 const WECHAT_MODE = typeof window !== 'undefined' && isWeChatBrowser()
 
@@ -44,7 +44,7 @@ export default function MarqueeVideoModal({ item, onClose }: MarqueeVideoModalPr
 
     video.playbackRate = MARQUEE_VIDEO_PLAYBACK_RATE
     video.currentTime = 0
-    void video.play().catch(() => {})
+    playWeChatVideo(video)
 
     return () => {
       video.pause()

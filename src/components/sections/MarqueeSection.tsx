@@ -9,7 +9,12 @@ import MarqueeVideoModal, {
 } from '../ui/MarqueeVideoModal'
 import CaseStudyLabel from '../ui/CaseStudyLabel'
 import LoadingOverlay from '../ui/LoadingOverlay'
-import { isWeChatBrowser, applyWeChatVideoAttrs } from '../../lib/wechatEnv'
+import {
+  bindWeChatTouchVideoUnlock,
+  isWeChatBrowser,
+  playWeChatVideo,
+  unlockWeChatVideoAutoplay,
+} from '../../lib/wechatEnv'
 
 const WECHAT_MODE = typeof window !== 'undefined' && isWeChatBrowser()
 
@@ -100,11 +105,16 @@ function MarqueeVideo({
   const videoRef = useRef<HTMLVideoElement>(null)
   const loadedSrcRef = useRef<string | null>(null)
   const inView = useCardInView(containerRef, shouldPlay, isMobile || WECHAT_MODE)
-  const [ready, setReady] = useState(false)
+  const [buffered, setBuffered] = useState(false)
+  const [playing, setPlaying] = useState(false)
   const shouldLoad = shouldPlay && inView
+  const showVideo = WECHAT_MODE ? playing : buffered
 
   useEffect(() => {
-    if (!shouldLoad) setReady(false)
+    if (!shouldLoad) {
+      setBuffered(false)
+      setPlaying(false)
+    }
   }, [shouldLoad])
 
   useEffect(() => {
@@ -121,22 +131,22 @@ function MarqueeVideo({
       return
     }
 
-    video.muted = true
-    video.defaultMuted = true
-    video.playsInline = true
     if (WECHAT_MODE) video.preload = 'auto'
-    applyWeChatVideoAttrs(video)
 
-    const markReady = () => setReady(true)
+    const markBuffered = () => setBuffered(true)
+    const markPlaying = () => setPlaying(true)
+    const markPaused = () => setPlaying(false)
 
-    const onCanPlay = () => {
-      markReady()
-      void video.play().catch(() => {})
+    const tryAutoplay = () => {
+      playWeChatVideo(video)
     }
 
-    video.addEventListener('loadeddata', markReady)
-    video.addEventListener('canplay', onCanPlay)
-    video.addEventListener('playing', markReady)
+    video.addEventListener('loadeddata', markBuffered)
+    video.addEventListener('canplay', markBuffered)
+    video.addEventListener('canplaythrough', tryAutoplay)
+    video.addEventListener('loadeddata', tryAutoplay)
+    video.addEventListener('playing', markPlaying)
+    video.addEventListener('pause', markPaused)
 
     if (loadedSrcRef.current !== src) {
       video.src = src
@@ -144,22 +154,28 @@ function MarqueeVideo({
       video.load()
     }
 
-    if (video.readyState >= 2) onCanPlay()
+    if (video.readyState >= 2) {
+      markBuffered()
+      tryAutoplay()
+    }
 
     return () => {
-      video.removeEventListener('loadeddata', markReady)
-      video.removeEventListener('canplay', onCanPlay)
-      video.removeEventListener('playing', markReady)
+      video.removeEventListener('loadeddata', markBuffered)
+      video.removeEventListener('canplay', markBuffered)
+      video.removeEventListener('canplaythrough', tryAutoplay)
+      video.removeEventListener('loadeddata', tryAutoplay)
+      video.removeEventListener('playing', markPlaying)
+      video.removeEventListener('pause', markPaused)
     }
   }, [src, shouldLoad])
 
   useEffect(() => {
     const video = videoRef.current
-    if (!video || !shouldLoad || !ready) return
+    if (!video || !shouldLoad || !buffered) return
 
     video.playbackRate = playbackRate
-    void video.play().catch(() => {})
-  }, [shouldLoad, ready, playbackRate, src])
+    playWeChatVideo(video)
+  }, [shouldLoad, buffered, playbackRate, src])
 
   return (
     <button
@@ -173,7 +189,7 @@ function MarqueeVideo({
       }}
       aria-label={caption ? `放大播放：${caption}` : '放大播放案例视频'}
     >
-      {poster ? (
+      {poster && !showVideo ? (
         <img
           src={poster}
           alt=""
@@ -186,7 +202,7 @@ function MarqueeVideo({
         />
       ) : null}
 
-      {shouldLoad && !ready ? (
+      {shouldLoad && !buffered ? (
         <LoadingOverlay label="视频加载中..." className="z-[3] bg-black/45" />
       ) : null}
 
@@ -201,7 +217,7 @@ function MarqueeVideo({
         disablePictureInPicture
         className={`marquee-video pointer-events-none relative z-[2] h-full w-full ${
           isMobile ? 'object-contain' : 'object-cover'
-        } ${ready ? 'opacity-100' : 'opacity-0'}`}
+        } ${showVideo ? 'opacity-100' : 'opacity-0'}`}
       />
 
       <div
@@ -424,6 +440,24 @@ export default function MarqueeSection() {
     observer.observe(el)
     return () => observer.disconnect()
   }, [])
+
+  useEffect(() => {
+    bindWeChatTouchVideoUnlock()
+  }, [])
+
+  useEffect(() => {
+    if (!active || !WECHAT_MODE) return
+
+    unlockWeChatVideoAutoplay()
+    const t1 = globalThis.setTimeout(unlockWeChatVideoAutoplay, 800)
+    const t2 = globalThis.setTimeout(unlockWeChatVideoAutoplay, 2500)
+    const t3 = globalThis.setTimeout(unlockWeChatVideoAutoplay, 5000)
+    return () => {
+      globalThis.clearTimeout(t1)
+      globalThis.clearTimeout(t2)
+      globalThis.clearTimeout(t3)
+    }
+  }, [active, isMobile])
 
   useEffect(() => {
     if (isMobile) return
