@@ -13,16 +13,13 @@ import { isWeChatBrowser, applyWeChatVideoAttrs } from '../../lib/wechatEnv'
 
 const WECHAT_MODE = typeof window !== 'undefined' && isWeChatBrowser()
 
-/** 仅展示 4 个视频案例，避免多余解码与带宽占用 */
 const ROW_ITEMS = MARQUEE_ITEMS.slice(0, 4)
-const GAP_PX = 12 // gap-3
+const GAP_PX = 12
 const COLS = 4
-const MOBILE_SIDE_PADDING = 32 // px-4 * 2
+const MOBILE_SIDE_PADDING = 32
 
 function cardWidthForViewport(viewportWidth: number) {
-  if (viewportWidth < 640) {
-    return viewportWidth - MOBILE_SIDE_PADDING
-  }
+  if (viewportWidth < 640) return viewportWidth - MOBILE_SIDE_PADDING
   return Math.max(260, (viewportWidth - GAP_PX * (COLS - 1)) / COLS)
 }
 
@@ -60,6 +57,7 @@ function useCardInView(
       },
       { threshold: relaxed ? [0, 0.1] : [0, 0.2, 0.45] },
     )
+
     observer.observe(el)
     return () => observer.disconnect()
   }, [enabled, relaxed])
@@ -79,6 +77,7 @@ function MarqueeCaption({ text }: { text: string }) {
 
 function MarqueeVideo({
   src,
+  poster,
   cardWidth,
   isMobile,
   playbackRate,
@@ -88,6 +87,7 @@ function MarqueeVideo({
   onOpen,
 }: {
   src: string
+  poster?: string
   cardWidth: number
   isMobile: boolean
   playbackRate: number
@@ -104,9 +104,7 @@ function MarqueeVideo({
   const shouldLoad = shouldPlay && inView
 
   useEffect(() => {
-    if (!shouldLoad) {
-      setReady(false)
-    }
+    if (!shouldLoad) setReady(false)
   }, [shouldLoad])
 
   useEffect(() => {
@@ -123,6 +121,10 @@ function MarqueeVideo({
       return
     }
 
+    video.muted = true
+    video.defaultMuted = true
+    video.playsInline = true
+    if (WECHAT_MODE) video.preload = 'auto'
     applyWeChatVideoAttrs(video)
 
     const markReady = () => setReady(true)
@@ -171,21 +173,37 @@ function MarqueeVideo({
       }}
       aria-label={caption ? `放大播放：${caption}` : '放大播放案例视频'}
     >
-      {shouldLoad && !ready ? (
-        <LoadingOverlay label="视频加载中…" className="z-[3] bg-[#0a0a0c]" />
+      {poster ? (
+        <img
+          src={poster}
+          alt=""
+          loading={WECHAT_MODE || isMobile ? 'eager' : 'lazy'}
+          decoding="async"
+          className={`pointer-events-none absolute inset-0 z-[1] h-full w-full ${
+            isMobile ? 'object-contain' : 'object-cover'
+          }`}
+          aria-hidden
+        />
       ) : null}
+
+      {shouldLoad && !ready ? (
+        <LoadingOverlay label="视频加载中..." className="z-[3] bg-black/45" />
+      ) : null}
+
       <video
         ref={videoRef}
         autoPlay
         loop
         muted
         playsInline
-        preload={isMobile || WECHAT_MODE ? 'metadata' : preload}
+        poster={poster}
+        preload={WECHAT_MODE ? 'auto' : isMobile ? 'metadata' : preload}
         disablePictureInPicture
         className={`marquee-video pointer-events-none relative z-[2] h-full w-full ${
           isMobile ? 'object-contain' : 'object-cover'
         } ${ready ? 'opacity-100' : 'opacity-0'}`}
       />
+
       <div
         className="pointer-events-none absolute inset-0 z-[2] bg-black/0 transition-colors group-hover:bg-black/20"
         aria-hidden
@@ -212,6 +230,7 @@ function MarqueeCard({
     return (
       <MarqueeVideo
         src={item.video}
+        poster={item.videoPoster}
         cardWidth={cardWidth}
         isMobile={isMobile}
         playbackRate={MARQUEE_VIDEO_PLAYBACK_RATE}
@@ -221,6 +240,7 @@ function MarqueeCard({
         onOpen={() =>
           onVideoOpen({
             src: WECHAT_MODE ? item.video! : (item.videoHd ?? item.video!),
+            poster: item.videoPoster,
             caption: item.caption,
           })
         }
@@ -299,16 +319,16 @@ function MobileMarqueeCarousel({
       >
         <div className="flex snap-x snap-mandatory gap-3">
           {items.map((item, i) => (
-              <div key={marqueeItemKey(item, i)} className="shrink-0 snap-center">
-                <MarqueeCard
-                  item={item}
-                  cardWidth={cardWidth}
-                  isMobile
-                  previewActive={active && i === index}
-                  onVideoOpen={onVideoOpen}
-                />
-              </div>
-            ))}
+            <div key={marqueeItemKey(item, i)} className="shrink-0 snap-center">
+              <MarqueeCard
+                item={item}
+                cardWidth={cardWidth}
+                isMobile
+                previewActive={active && i === index}
+                onVideoOpen={onVideoOpen}
+              />
+            </div>
+          ))}
         </div>
       </div>
 
@@ -344,21 +364,18 @@ function MarqueeRow({
 }) {
   return (
     <div className="w-full overflow-hidden">
-      <div
-        className="flex gap-3"
-        style={{ marginLeft: `${parallaxOffset}px` }}
-      >
+      <div className="flex gap-3" style={{ marginLeft: `${parallaxOffset}px` }}>
         {items.map((item, i) => (
-            <div key={marqueeItemKey(item, i)} className="shrink-0">
-              <MarqueeCard
-                item={item}
-                cardWidth={cardWidth}
-                isMobile={false}
-                previewActive={active}
-                onVideoOpen={onVideoOpen}
-              />
-            </div>
-          ))}
+          <div key={marqueeItemKey(item, i)} className="shrink-0">
+            <MarqueeCard
+              item={item}
+              cardWidth={cardWidth}
+              isMobile={false}
+              previewActive={active}
+              onVideoOpen={onVideoOpen}
+            />
+          </div>
+        ))}
       </div>
     </div>
   )
@@ -377,6 +394,15 @@ export default function MarqueeSection() {
   const [modalItem, setModalItem] = useState<MarqueeVideoModalItem | null>(null)
 
   useEffect(() => {
+    const firstPoster = ROW_ITEMS[0]?.videoPoster
+    if (!firstPoster) return
+
+    const img = new Image()
+    img.decoding = 'async'
+    img.src = firstPoster
+  }, [])
+
+  useEffect(() => {
     const onResize = () => {
       const width = window.innerWidth
       setIsMobile(width < 640)
@@ -393,7 +419,7 @@ export default function MarqueeSection() {
 
     const observer = new IntersectionObserver(
       ([entry]) => setActive(entry.isIntersecting),
-      { rootMargin: '80px', threshold: 0.05 },
+      { rootMargin: '160px', threshold: 0.02 },
     )
     observer.observe(el)
     return () => observer.disconnect()

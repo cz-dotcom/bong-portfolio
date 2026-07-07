@@ -61,6 +61,7 @@ const MARQUEE_VIDEO_FILES: Partial<
     {
       preview: string
       hd: string
+      poster: string
       preload?: 'auto' | 'metadata' | 'none'
     }
   >
@@ -68,21 +69,25 @@ const MARQUEE_VIDEO_FILES: Partial<
   0: {
     preview: 'images/marquee/bong-marquee-intro-lite.mp4',
     hd: 'images/marquee/bong-marquee-intro-hd.mp4',
+    poster: 'images/marquee/bong-marquee-intro-poster.webp',
     preload: 'none',
   },
   1: {
     preview: 'images/marquee/bong-marquee-logistics-lite.mp4',
     hd: 'images/marquee/bong-marquee-logistics-hd.mp4',
+    poster: 'images/marquee/bong-marquee-logistics-poster.webp',
     preload: 'none',
   },
   2: {
     preview: 'images/marquee/bong-marquee-film-scene-lite.mp4',
     hd: 'images/marquee/bong-marquee-film-scene-hd.mp4',
+    poster: 'images/marquee/bong-marquee-film-scene-poster.webp',
     preload: 'none',
   },
   3: {
     preview: 'images/marquee/bong-marquee-property-lite.mp4',
     hd: 'images/marquee/bong-marquee-property-hd.mp4',
+    poster: 'images/marquee/bong-marquee-property-poster.webp',
     preload: 'none',
   },
 }
@@ -95,6 +100,7 @@ export type MarqueeItem = {
   video?: string
   /** 弹窗播放用高清视频 */
   videoHd?: string
+  videoPoster?: string
   videoPreload?: 'auto' | 'metadata' | 'none'
 }
 
@@ -107,6 +113,7 @@ export const MARQUEE_ITEMS: MarqueeItem[] = MARQUEE_IMAGES.map((image, index) =>
       caption,
       video: asset(videoConfig.preview),
       videoHd: asset(videoConfig.hd),
+      videoPoster: asset(videoConfig.poster),
       videoPreload: videoConfig.preload ?? 'none',
     }
   }

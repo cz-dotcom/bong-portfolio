@@ -23,6 +23,10 @@ export function getPerformanceProfile(): PerformanceProfile {
 
 /** 微信 X5 内核：内联 H5 播放，避免切原生全屏播放器 */
 export function applyWeChatVideoAttrs(video: HTMLVideoElement) {
+  video.muted = true
+  video.defaultMuted = true
+  video.playsInline = true
+  video.setAttribute('muted', '')
   video.setAttribute('playsinline', 'true')
   video.setAttribute('webkit-playsinline', 'true')
   video.setAttribute('x5-playsinline', 'true')

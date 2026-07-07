@@ -8,6 +8,7 @@ const WECHAT_MODE = typeof window !== 'undefined' && isWeChatBrowser()
 
 export type MarqueeVideoModalItem = {
   src: string
+  poster?: string
   caption?: string
 }
 
@@ -115,6 +116,7 @@ export default function MarqueeVideoModal({ item, onClose }: MarqueeVideoModalPr
                   ref={videoRef}
                   key={item.src}
                   src={item.src}
+                  poster={item.poster}
                   className="marquee-video aspect-video w-full bg-black object-contain"
                   controls
                   autoPlay
