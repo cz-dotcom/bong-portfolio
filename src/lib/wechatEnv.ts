@@ -31,6 +31,8 @@ declare global {
   }
 }
 
+const MARQUEE_VIDEO_SELECTOR = 'video.marquee-video'
+
 /** 微信 X5 内核：同层 H5 内联播放，避免切原生全屏 */
 export function applyWeChatVideoAttrs(video: HTMLVideoElement) {
   video.muted = true
@@ -44,6 +46,7 @@ export function applyWeChatVideoAttrs(video: HTMLVideoElement) {
   video.setAttribute('x5-playsinline', 'true')
   video.setAttribute('x5-video-player-type', 'h5-page')
   video.setAttribute('x5-video-player-fullscreen', 'false')
+  video.setAttribute('x5-video-orientation', 'portrait')
 }
 
 function invokeWeixinBridge(callback: () => void) {
@@ -53,12 +56,43 @@ function invokeWeixinBridge(callback: () => void) {
     return
   }
 
-  document.addEventListener('WeixinJSBridgeReady', () => {
-    window.WeixinJSBridge?.invoke('getNetworkType', {}, callback)
-  }, { once: true })
+  document.addEventListener(
+    'WeixinJSBridgeReady',
+    () => {
+      window.WeixinJSBridge?.invoke('getNetworkType', {}, callback)
+    },
+    { once: true },
+  )
 }
 
-/** 微信内需通过 JSBridge 解锁后才能 autoplay */
+/**
+ * 必须在 touchstart/touchend 等用户手势回调里同步调用，不能包在 setTimeout / Bridge 回调里。
+ */
+export function playVideoWithUserGesture(video: HTMLVideoElement | null | undefined) {
+  if (!video || video.readyState < 1) return false
+
+  applyWeChatVideoAttrs(video)
+
+  try {
+    const result = video.play()
+    if (result && typeof result.catch === 'function') {
+      void result.catch(() => {})
+    }
+    return true
+  } catch {
+    return false
+  }
+}
+
+export function syncPlayMarqueeVideos(selector = MARQUEE_VIDEO_SELECTOR) {
+  document.querySelectorAll(selector).forEach((node) => {
+    if (node instanceof HTMLVideoElement && node.paused) {
+      playVideoWithUserGesture(node)
+    }
+  })
+}
+
+/** 非手势场景下的尽力播放（Bridge + 延迟重试，可能仍被微信拦截） */
 export function playWeChatVideo(video: HTMLVideoElement) {
   applyWeChatVideoAttrs(video)
 
@@ -74,36 +108,35 @@ export function playWeChatVideo(video: HTMLVideoElement) {
     return
   }
 
+  tryPlay()
   invokeWeixinBridge(tryPlay)
   globalThis.setTimeout(tryPlay, 300)
   globalThis.setTimeout(tryPlay, 1200)
 }
 
-export function unlockWeChatVideoAutoplay(selector = 'video.marquee-video') {
+export function unlockWeChatVideoAutoplay(selector = MARQUEE_VIDEO_SELECTOR) {
   if (!isWeChatBrowser()) return
 
-  const playAll = () => {
-    document.querySelectorAll(selector).forEach((node) => {
-      if (node instanceof HTMLVideoElement) playWeChatVideo(node)
-    })
-  }
-
-  invokeWeixinBridge(playAll)
-  globalThis.setTimeout(playAll, 400)
+  document.querySelectorAll(selector).forEach((node) => {
+    if (node instanceof HTMLVideoElement) playWeChatVideo(node)
+  })
 }
 
-let weChatTouchUnlockBound = false
+let weChatVideoEnvReady = false
 
-/** 首次触摸页面时再尝试播放（Bridge 未就绪时的兜底） */
-export function bindWeChatTouchVideoUnlock(selector = 'video.marquee-video') {
-  if (!isWeChatBrowser() || weChatTouchUnlockBound) return
-  weChatTouchUnlockBound = true
+/** 页面级：每次触摸同步尝试播放；Bridge 就绪后再尽力 autoplay */
+export function initWeChatVideoEnvironment() {
+  if (!isWeChatBrowser() || weChatVideoEnvReady) return
+  weChatVideoEnvReady = true
 
   const onTouch = () => {
-    unlockWeChatVideoAutoplay(selector)
+    syncPlayMarqueeVideos()
   }
 
-  document.addEventListener('touchstart', onTouch, { once: true, passive: true })
+  document.addEventListener('touchstart', onTouch, { passive: true, capture: true })
+  document.addEventListener('touchend', onTouch, { passive: true, capture: true })
+
+  invokeWeixinBridge(() => unlockWeChatVideoAutoplay())
 }
 
 export function useWeChatVideoAttrs(ref: RefObject<HTMLVideoElement | null>) {

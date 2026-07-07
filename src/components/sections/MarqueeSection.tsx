@@ -10,8 +10,9 @@ import MarqueeVideoModal, {
 import CaseStudyLabel from '../ui/CaseStudyLabel'
 import LoadingOverlay from '../ui/LoadingOverlay'
 import {
-  bindWeChatTouchVideoUnlock,
+  initWeChatVideoEnvironment,
   isWeChatBrowser,
+  playVideoWithUserGesture,
   playWeChatVideo,
   unlockWeChatVideoAutoplay,
 } from '../../lib/wechatEnv'
@@ -103,12 +104,13 @@ function MarqueeVideo({
 }) {
   const containerRef = useRef<HTMLButtonElement>(null)
   const videoRef = useRef<HTMLVideoElement>(null)
-  const loadedSrcRef = useRef<string | null>(null)
+  const tapRef = useRef({ startedPaused: false })
   const inView = useCardInView(containerRef, shouldPlay, isMobile || WECHAT_MODE)
   const [buffered, setBuffered] = useState(false)
   const [playing, setPlaying] = useState(false)
   const shouldLoad = shouldPlay && inView
   const showVideo = WECHAT_MODE ? playing : buffered
+  const weChatTapToPlay = WECHAT_MODE && isMobile
 
   useEffect(() => {
     if (!shouldLoad) {
@@ -123,11 +125,6 @@ function MarqueeVideo({
 
     if (!shouldLoad) {
       video.pause()
-      if (loadedSrcRef.current) {
-        video.removeAttribute('src')
-        video.load()
-        loadedSrcRef.current = null
-      }
       return
     }
 
@@ -136,23 +133,13 @@ function MarqueeVideo({
     const markBuffered = () => setBuffered(true)
     const markPlaying = () => setPlaying(true)
     const markPaused = () => setPlaying(false)
-
-    const tryAutoplay = () => {
-      playWeChatVideo(video)
-    }
+    const tryAutoplay = () => playWeChatVideo(video)
 
     video.addEventListener('loadeddata', markBuffered)
     video.addEventListener('canplay', markBuffered)
     video.addEventListener('canplaythrough', tryAutoplay)
-    video.addEventListener('loadeddata', tryAutoplay)
     video.addEventListener('playing', markPlaying)
     video.addEventListener('pause', markPaused)
-
-    if (loadedSrcRef.current !== src) {
-      video.src = src
-      loadedSrcRef.current = src
-      video.load()
-    }
 
     if (video.readyState >= 2) {
       markBuffered()
@@ -163,7 +150,6 @@ function MarqueeVideo({
       video.removeEventListener('loadeddata', markBuffered)
       video.removeEventListener('canplay', markBuffered)
       video.removeEventListener('canplaythrough', tryAutoplay)
-      video.removeEventListener('loadeddata', tryAutoplay)
       video.removeEventListener('playing', markPlaying)
       video.removeEventListener('pause', markPaused)
     }
@@ -177,11 +163,27 @@ function MarqueeVideo({
     playWeChatVideo(video)
   }, [shouldLoad, buffered, playbackRate, src])
 
+  const handleTouchStart = () => {
+    const video = videoRef.current
+    tapRef.current.startedPaused = Boolean(video?.paused)
+    playVideoWithUserGesture(video)
+  }
+
+  const handleOpen = () => {
+    if (weChatTapToPlay && tapRef.current.startedPaused) {
+      playVideoWithUserGesture(videoRef.current)
+      tapRef.current.startedPaused = false
+      return
+    }
+    onOpen()
+  }
+
   return (
     <button
       type="button"
       ref={containerRef}
-      onClick={onOpen}
+      onTouchStart={weChatTapToPlay ? handleTouchStart : undefined}
+      onClick={handleOpen}
       className="glass-panel group relative shrink-0 cursor-pointer overflow-hidden rounded-2xl bg-[#0a0a0c]/50 text-left transition-transform hover:scale-[1.02] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FF9FFC]"
       style={{
         width: cardWidth,
@@ -206,8 +208,17 @@ function MarqueeVideo({
         <LoadingOverlay label="视频加载中..." className="z-[3] bg-black/45" />
       ) : null}
 
+      {weChatTapToPlay && buffered && !playing ? (
+        <div className="pointer-events-none absolute inset-0 z-[4] flex items-center justify-center bg-black/20">
+          <span className="rounded-full border border-white/25 bg-black/45 px-3 py-1.5 text-[11px] text-mist/90 backdrop-blur-sm">
+            轻触播放
+          </span>
+        </div>
+      ) : null}
+
       <video
         ref={videoRef}
+        src={shouldLoad ? src : undefined}
         autoPlay
         loop
         muted
@@ -442,7 +453,7 @@ export default function MarqueeSection() {
   }, [])
 
   useEffect(() => {
-    bindWeChatTouchVideoUnlock()
+    initWeChatVideoEnvironment()
   }, [])
 
   useEffect(() => {
