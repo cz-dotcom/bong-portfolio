@@ -1,5 +1,5 @@
 import { ChevronLeft, ChevronRight, ShieldCheck } from 'lucide-react'
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import FadeIn from '../ui/FadeIn'
 import Web3dSceneViewer from '../ui/Web3dSceneViewer'
 import {
@@ -15,6 +15,14 @@ export default function ProjectsSection() {
     () => `${((activeIndex + 1) / PROJECT_CASES.length) * 100}%`,
     [activeIndex],
   )
+
+  useEffect(() => {
+    PROJECT_CASES.forEach((project) => {
+      if (project.sceneId) return
+      const img = new Image()
+      img.src = project.image
+    })
+  }, [])
 
   const goToProject = (index: number) => {
     setActiveIndex((index + PROJECT_CASES.length) % PROJECT_CASES.length)
@@ -63,9 +71,13 @@ export default function ProjectsSection() {
                         key={activeProject.image}
                         src={activeProject.image}
                         alt={activeProject.title}
-                        className="block h-full w-full max-w-full object-cover object-center transition-opacity duration-300"
+                        width={1536}
+                        height={1024}
+                        decoding="async"
+                        fetchPriority="high"
+                        className="block h-full w-full max-w-full bg-[#070707] object-contain object-center transition-opacity duration-300"
                       />
-                      <div className="pointer-events-none absolute inset-0 bg-gradient-to-tr from-dark/30 via-transparent to-dark/20" />
+                      <div className="pointer-events-none absolute inset-0 bg-gradient-to-tr from-dark/20 via-transparent to-dark/10" />
                     </>
                   )}
                 </div>

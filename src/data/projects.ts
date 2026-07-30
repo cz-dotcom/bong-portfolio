@@ -99,7 +99,7 @@ export const PROJECT_CASES: ProjectCase[] = [
     timelineYears: '2018-2021',
     timelineOrder: 1,
     category: 'SaaS CRM / 商业会员',
-    image: asset('images/projects/mall-saas-crm.png'),
+    image: asset('images/projects/mall-saas-crm.webp'),
     icon: BriefcaseBusiness,
     summary:
       '主导购物中心 SaaS CRM 系统交付，覆盖会员、营销、积分三大核心模块，持续优化标准交付流程，支撑客户成功与续签增长。',
@@ -123,7 +123,7 @@ export const PROJECT_CASES: ProjectCase[] = [
     timelineYears: '2021-2023',
     timelineOrder: 2,
     category: 'ERP / KA 定制',
-    image: asset('images/projects/erp-ka-membership.png'),
+    image: asset('images/projects/erp-ka-membership.webp'),
     icon: UsersRound,
     summary:
       '统筹高定大会员集团系统与商业 ERP 开发，完成 CRM、ERP、财务和数据中台业务打通，支撑复杂会员与营销场景稳定落地。',
