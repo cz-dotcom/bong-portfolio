@@ -122,7 +122,7 @@ function ProvincePanel({
       animate={{ opacity: 1, x: 0 }}
       exit={{ opacity: 0, x: 20 }}
       transition={{ duration: 0.22 }}
-      className="flex h-full min-h-[360px] w-full flex-col rounded-[24px] border border-mist/15 bg-[#0f0f14] p-5 shadow-[0_24px_80px_rgba(0,0,0,0.4)] sm:p-6 lg:max-w-[380px]"
+      className="flex min-h-[360px] w-full flex-col rounded-[24px] border border-mist/15 bg-[#0f0f14] p-5 shadow-[0_24px_80px_rgba(0,0,0,0.4)] sm:p-6 lg:h-[min(72vh,720px)] lg:min-h-0 lg:max-w-[380px]"
     >
       <div className="flex items-start justify-between gap-3">
         <div>
@@ -579,7 +579,7 @@ export default function MapSection() {
           <div className="mt-6 grid gap-5 lg:mt-8 lg:grid-cols-[minmax(0,1fr)_380px] lg:items-stretch">
             <div
               ref={viewportRef}
-              className={`relative h-[min(58vh,520px)] w-full overflow-hidden rounded-[28px] border border-mist/15 bg-[#06060a] select-none touch-none ${
+              className={`relative h-[min(58vh,520px)] w-full overflow-hidden rounded-[28px] border border-mist/15 bg-[#06060a] select-none touch-none lg:h-[min(72vh,720px)] ${
                 isPanning ? 'cursor-grabbing' : 'cursor-grab'
               }`}
             >
@@ -660,7 +660,7 @@ export default function MapSection() {
                   key="empty"
                   initial={{ opacity: 0 }}
                   animate={{ opacity: 1 }}
-                  className="flex min-h-[220px] items-center justify-center rounded-[24px] border border-dashed border-mist/15 bg-[#0f0f14]/80 p-6 text-center text-sm text-mist/40 lg:min-h-full"
+                  className="flex min-h-[220px] items-center justify-center rounded-[24px] border border-dashed border-mist/15 bg-[#0f0f14]/80 p-6 text-center text-sm text-mist/40 lg:h-[min(72vh,720px)] lg:min-h-0"
                 >
                   点击高亮省份查看项目
                 </motion.div>
