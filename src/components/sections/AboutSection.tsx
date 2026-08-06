@@ -7,7 +7,7 @@ export default function AboutSection() {
   return (
     <section
       id="about"
-      className="relative flex min-h-screen flex-col items-center justify-center overflow-hidden bg-dark px-5 py-20 sm:px-8 md:px-10"
+      className="relative flex min-h-screen flex-col items-center overflow-hidden bg-dark px-5 py-20 sm:px-8 md:px-10 md:py-28"
     >
       <FadeIn delay={0.1} x={-80} y={0} duration={0.9} className="absolute top-[4%] left-[1%] sm:left-[2%] md:left-[4%]">
         <img
@@ -22,7 +22,7 @@ export default function AboutSection() {
         x={-80}
         y={0}
         duration={0.9}
-        className="absolute bottom-[8%] left-[3%] sm:left-[6%] md:left-[10%]"
+        className="pointer-events-none absolute bottom-[6%] left-0 z-[1] sm:bottom-[7%] sm:left-1 md:left-2 lg:left-3"
       >
         <img
           src={DECOR_IMAGES.object}
@@ -44,7 +44,7 @@ export default function AboutSection() {
         x={80}
         y={0}
         duration={0.9}
-        className="absolute bottom-[8%] right-[3%] sm:right-[6%] md:right-[10%]"
+        className="pointer-events-none absolute bottom-[6%] right-0 z-[1] sm:bottom-[7%] sm:right-1 md:right-2 lg:right-3"
       >
         <img
           src={DECOR_IMAGES.group}
@@ -53,7 +53,7 @@ export default function AboutSection() {
         />
       </FadeIn>
 
-      <div className="relative z-10 flex flex-col items-center gap-10 sm:gap-14 md:gap-16">
+      <div className="relative z-10 flex w-full flex-col items-center gap-10 sm:gap-14 md:gap-16">
         <FadeIn delay={0} y={40}>
           <h2
             className="hero-heading text-center font-black uppercase leading-none tracking-tight"
@@ -83,9 +83,48 @@ export default function AboutSection() {
           textAlign="center"
         />
 
-        <FadeIn delay={0.2} y={20} className="mt-16 sm:mt-20 md:mt-24">
+        <FadeIn delay={0.2} y={20}>
           <ContactButton label="联系我" />
         </FadeIn>
+
+        <div className="mt-10 w-full max-w-5xl sm:mt-14 md:mt-16">
+          <FadeIn delay={0.05} y={24}>
+            <h3
+              className="mb-10 text-center font-black uppercase tracking-tight text-mist/90 sm:mb-14"
+              style={{ fontSize: 'clamp(1.75rem, 5vw, 3.5rem)' }}
+            >
+              Services
+            </h3>
+          </FadeIn>
+
+          {profile.services.map((service, i) => (
+            <FadeIn key={service.number} delay={i * 0.08} y={28}>
+              <article className="flex flex-col gap-4 border-t border-mist/15 py-8 sm:flex-row sm:items-start sm:gap-8 sm:py-10 md:py-12">
+                <span
+                  className="shrink-0 font-black text-mist/90"
+                  style={{ fontSize: 'clamp(2.5rem, 8vw, 96px)', lineHeight: 1 }}
+                >
+                  {service.number}
+                </span>
+                <div className="flex flex-col gap-3 pt-1">
+                  <h4
+                    className="font-medium uppercase text-mist"
+                    style={{ fontSize: 'clamp(1rem, 2vw, 1.75rem)' }}
+                  >
+                    {service.name}
+                  </h4>
+                  <p
+                    className="max-w-2xl font-light leading-relaxed text-mist/55"
+                    style={{ fontSize: 'clamp(0.85rem, 1.5vw, 1.15rem)' }}
+                  >
+                    {service.description}
+                  </p>
+                </div>
+              </article>
+            </FadeIn>
+          ))}
+          <div className="border-t border-mist/15" />
+        </div>
       </div>
     </section>
   )

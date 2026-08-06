@@ -2,8 +2,8 @@ import { lazy, Suspense } from 'react'
 import AboutSection from './components/sections/AboutSection'
 import HeroSection from './components/sections/HeroSection'
 import MarqueeSection from './components/sections/MarqueeSection'
-import ProjectsSection from './components/sections/ProjectsSection'
-import ServicesSection from './components/sections/ServicesSection'
+import MapSection from './components/sections/MapSection'
+import ProductsSection from './components/sections/ProductsSection'
 import SiteNav from './components/ui/SiteNav'
 import ContactFooter from './components/sections/ContactFooter'
 
@@ -24,8 +24,8 @@ export default function App() {
       <HeroSection />
       <MarqueeSection />
       <AboutSection />
-      <ServicesSection />
-      <ProjectsSection />
+      <MapSection />
+      <ProductsSection />
       <div className="relative z-10 bg-dark">
         <ContactFooter />
       </div>

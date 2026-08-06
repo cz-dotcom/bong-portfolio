@@ -4,7 +4,7 @@ type LiveProjectButtonProps = {
 }
 
 export default function LiveProjectButton({
-  href = '#projects',
+  href = '#map',
   className = '',
 }: LiveProjectButtonProps) {
   return (

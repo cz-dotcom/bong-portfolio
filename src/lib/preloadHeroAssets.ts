@@ -1,6 +1,6 @@
 import { PORTRAIT_URL } from '../data/profile'
 
-/** 在 React 渲染前尽早开始拉取首屏人物图 */
+/** Start fetching the hero portrait before React paints the first screen. */
 export function preloadHeroAssets() {
   if (document.querySelector(`link[rel="preload"][href="${PORTRAIT_URL}"]`)) return
 

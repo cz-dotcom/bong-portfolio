@@ -27,7 +27,7 @@ const LOAD_TIMEOUT_MS = 90_000
 
 function shouldPreloadScene() {
   const params = new URLSearchParams(window.location.search)
-  return params.has('web3d') || window.location.hash === '#projects'
+  return params.has('web3d') || window.location.hash === '#products'
 }
 
 export default function Web3dSceneViewer({

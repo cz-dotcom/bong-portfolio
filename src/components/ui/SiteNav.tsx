@@ -29,7 +29,7 @@ export default function SiteNav() {
   const { activeId, activeSection } = useActiveSection()
   const [open, setOpen] = useState(false)
   const rootRef = useRef<HTMLDivElement>(null)
-  const onLightSection = activeId === 'services'
+  const onLightSection = false
 
   useEffect(() => {
     if (!open) return
