@@ -56,6 +56,25 @@ export function createGarden(canvas: HTMLCanvasElement, ready: () => void, fail:
   const backdrop = new THREE.CanvasTexture(skyStrip)
   backdrop.colorSpace = THREE.SRGBColorSpace
   scene.background = backdrop
+  // Extend the photographed plot into the fog at high camera angles.
+  const horizon = new THREE.Mesh(
+    new THREE.PlaneGeometry(660, 660),
+    new THREE.MeshBasicMaterial({ fog: false }),
+  )
+  horizon.position.y = -1.25
+  horizon.rotation.x = -Math.PI / 2
+  scene.add(horizon)
+  const grain = new Uint8Array(256 * 256 * 4)
+  for (let i = 0; i < grain.length; i += 4) {
+    const tone = 108 + Math.random() * 147
+    grain.set([tone, tone, tone, 255], i)
+  }
+  const grass = new THREE.DataTexture(grain, 256, 256)
+  grass.wrapS = grass.wrapT = THREE.RepeatWrapping
+  grass.generateMipmaps = true
+  grass.minFilter = THREE.LinearMipmapLinearFilter
+  grass.magFilter = THREE.LinearFilter
+  grass.needsUpdate = true
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.6))
   renderer.shadowMap.enabled = true
   renderer.shadowMap.type = THREE.PCFShadowMap
@@ -99,6 +118,7 @@ export function createGarden(canvas: HTMLCanvasElement, ready: () => void, fail:
     sky.groundColor.set(evening ? 0x9a7861 : 0xd6c4a7)
     sky.intensity = evening ? 1.05 : 1.75
     scene.fog!.color.set(evening ? 0xf6d1b1 : 0xdce5e7)
+    horizon.material.color.copy(scene.fog!.color)
     const ctx = skyStrip.getContext('2d')!
     const gradient = ctx.createLinearGradient(0, 0, 0, 135)
     gradient.addColorStop(0, evening ? '#827e9a' : '#95b7d3')
@@ -163,6 +183,17 @@ export function createGarden(canvas: HTMLCanvasElement, ready: () => void, fail:
         }
         m.color.set(0x335959)
         m.roughness = .13
+      } else if (code === '17') {
+        const pos = obj.geometry.getAttribute('position')
+        const uv = new THREE.BufferAttribute(new Float32Array(pos.count * 2), 2)
+        const p = new THREE.Vector3()
+        for (let i = 0; i < pos.count; i++) {
+          p.fromBufferAttribute(pos, i).applyMatrix4(obj.matrixWorld)
+          uv.setXY(i, p.x / 18, p.z / 18)
+        }
+        obj.geometry.setAttribute('uv', uv)
+        m.map = grass
+        m.color.set(0x6d7b47)
       } else if (['20', '21', '22'].includes(code)) {
         m.side = THREE.DoubleSide
       }
@@ -183,6 +214,7 @@ export function createGarden(canvas: HTMLCanvasElement, ready: () => void, fail:
       orbit.dispose()
       disposeModel(scene)
       backdrop.dispose()
+      grass.dispose()
       sun.shadow.dispose()
       renderer.dispose()
     },
