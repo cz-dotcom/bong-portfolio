@@ -188,7 +188,7 @@ export default function Web3dSceneViewer({
       ) : null}
 
       {demoNotice && status !== 'error' ? (
-        <div className="pointer-events-none absolute bottom-3 left-3 z-10">
+        <div className="pointer-events-none absolute bottom-16 left-3 z-10 sm:bottom-3">
           <p className="rounded-lg border border-amber-200/15 bg-[#1a1508]/85 px-2.5 py-1.5 text-[10px] leading-relaxed text-amber-100/75 backdrop-blur-sm sm:px-3 sm:text-[11px]">
             {demoNotice}
           </p>

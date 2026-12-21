@@ -56,6 +56,11 @@ export function useActiveSection() {
   const [activeId, setActiveId] = useState<SiteSectionId>(DEFAULT_SECTION)
 
   useEffect(() => {
+    // React creates the anchors after initial navigation. Honor the requested
+    // section before the scroll tracker replaces the fragment.
+    const initial = SITE_SECTIONS.find(section => section.href === window.location.hash)
+    if (initial) document.getElementById(initial.id)?.scrollIntoView({ behavior: 'instant' })
+
     const update = () => {
       const nextId = resolveActiveSection()
       setActiveId(nextId)

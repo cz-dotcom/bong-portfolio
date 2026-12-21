@@ -1,0 +1,178 @@
+.product-gallery {
+  max-width: 1500px;
+  margin: auto;
+  padding: clamp(36px, 4.5vw, 72px) clamp(16px, 4vw, 60px);
+  color: white;
+}
+.gallery-heading, .scene-kicker, .scene-action, .experience header, .experience button {
+  display: flex;
+  align-items: center;
+}
+.gallery-heading {
+  justify-content: space-between;
+  align-items: flex-end;
+  margin-bottom: clamp(22px, 2.6vw, 42px);
+}
+.gallery-heading h2 { font-size: clamp(52px, 9vw, 136px); line-height: .85; letter-spacing: -.035em; }
+.gallery-heading p { display: flex; align-items: center; gap: 16px; color: #c2c1cc; letter-spacing: .16em; }
+.gallery-heading p::before {
+  content: '';
+  width: 54px;
+  height: 3px;
+  background: linear-gradient(90deg,#673bff,#ffa8f5);
+}
+.scene-grid {
+  display: grid;
+  grid-template-columns: 1.56fr 1fr;
+  grid-template-rows: repeat(2, minmax(265px, min(20vw,320px)));
+  gap: clamp(12px, 1.35vw, 20px);
+}
+.scene-card {
+  display: flex;
+  position: relative;
+  isolation: isolate;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: space-between;
+  text-align: left;
+  background: #151728;
+  border-radius: 24px;
+  overflow: hidden;
+  padding: clamp(22px, 2.1vw, 36px);
+}
+.scene-card:first-child { grid-row: span 2; padding: clamp(26px, 3vw, 48px); }
+.scene-card img, .scene-card::after, .scene-loader, .experience-view iframe {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.scene-card img { object-fit: cover; z-index: -2; transition: transform .8s cubic-bezier(.2,.6,.2,1); }
+.scene-card:first-child img { object-position: 69% center; }
+.scene-card::after {
+  content: '';
+  background: linear-gradient(0deg, #060711f5, #08091895 31%, transparent 68%), linear-gradient(145deg,#02031450,transparent 45%);
+  border: 1px solid #ffffff26;
+  border-radius: inherit;
+  z-index: -1;
+}
+.scene-card:first-child::after { background: linear-gradient(0deg,#050816fa, #0b0d25bb 22%, transparent 68%); }
+.scene-kicker {
+  gap: 8px;
+  text-transform: uppercase;
+  font-size: 12px;
+  letter-spacing: .14em;
+  padding: 7px 13px;
+  border: 1px solid #ffffff42;
+  border-radius: 50px;
+  background: #10121b73;
+  backdrop-filter: blur(12px);
+}
+.scene-title { display: block; font-size: clamp(26px,2.15vw,36px); font-weight: 650; line-height: 1.2; }
+.scene-line { display: block; margin-top: 10px; font-size: 14px; line-height: 1.65; color: #efeff6df; }
+.scene-card:first-child .scene-title { font-size: clamp(42px,4vw,68px); }
+.scene-card:first-child .scene-line { font-size: 16px; margin-top: 16px; max-width: 26em; }
+.scene-action {
+  width: fit-content;
+  gap: 18px;
+  padding: 13px 21px;
+  margin-top: 24px;
+  line-height: 1;
+  font-size: 15px;
+  background: white;
+  color: #141421;
+  font-weight: 550;
+  border-radius: 999px;
+  transition: color .25s, background .25s;
+}
+.scene-card:not(:first-child) .scene-copy { padding-right: 50px; }
+.scene-card:not(:first-child) .scene-action {
+  position: absolute;
+  bottom: clamp(22px, 2.1vw, 36px);
+  right: clamp(22px, 2.1vw, 36px);
+  font-size: 0;
+  gap: 0;
+  padding: 11px;
+  background: #ffffff15;
+  border: 1px solid #ffffff68;
+  color: white;
+}
+.scene-card:is(:hover,:focus-visible) img { transform: scale(1.055); }
+.scene-card:is(:hover,:focus-visible) .scene-action { background: #ddc5ff; color: #1b0c2b; }
+.scene-card:focus-visible, .experience button:focus-visible { outline: 3px solid #c9a3ff; outline-offset: 3px; }
+.experience {
+  inset: 0;
+  margin: 0;
+  width: 100%;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  color: white;
+  background: #090a10;
+}
+.experience::backdrop { background: #090a10; }
+.experience-shell { display: flex; height: 100%; flex-direction: column; background: #090a10; }
+.experience header {
+  flex: none;
+  padding: env(safe-area-inset-top) 14px 0;
+  min-height: calc(50px + env(safe-area-inset-top));
+  position: relative;
+  justify-content: space-between;
+  font-size: 14px;
+}
+.experience header strong { position: absolute; left: 50%; transform: translateX(-50%); }
+.experience :is(header, .garden) button { justify-content: center; gap: 4px; min-height: 38px; padding: 0 10px; border-radius: 22px; font-size: 14px; }
+.experience header button:hover { background: #ffffff18; }
+.experience-view { position: relative; flex: 1; min-height: 0; overflow: hidden; }
+.scene-loader { display: grid; place-content: center; background: #0c0d17; color: #eee; }
+.garden, .garden canvas, .garden img { position: absolute; inset: 0; width: 100%; height: 100%; }
+.garden img { object-fit: contain; background: #101217; }
+.garden .scene-loader { background: #0c0d1799; }
+.garden canvas { cursor: grab; }
+.garden canvas:active { cursor: grabbing; }
+.garden-tools, .garden-bottom > div {
+  display: flex;
+  gap: 3px;
+  padding: 4px;
+  border-radius: 28px;
+  background: #0b111bce;
+  backdrop-filter: blur(14px);
+  border: 1px solid #ffffff38;
+}
+.garden-tools { position: absolute; top: 16px; right: 16px; }
+.garden-bottom {
+  position: absolute;
+  inset: auto 0 0;
+  padding: 40px 0 max(16px, env(safe-area-inset-bottom));
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  font-size: 13px;
+  pointer-events: none;
+  background: linear-gradient(transparent, #030713a6);
+}
+.garden-bottom > div { pointer-events: auto; }
+.experience .garden button { padding-inline: clamp(9px, 2.8vw, 19px); }
+.garden button:hover { background: #ffffff21; }
+.garden button[aria-pressed=true] { background: white; color: #0b111b; }
+@media(max-width: 900px) {
+  .scene-grid { grid-template-columns: repeat(2,minmax(0,1fr)); grid-template-rows: auto; }
+  .scene-card:first-child { grid-column: 1/-1; grid-row: auto; min-height: 430px; }
+  .scene-card:not(:first-child) { min-height: 280px; }
+}
+@media(max-width: 640px) {
+  .gallery-heading { flex-direction: column; align-items: flex-start; gap: 16px; }
+  .gallery-heading p { font-size: 13px; }
+  .scene-grid { grid-template-columns: 1fr; }
+  .scene-card:first-child { min-height: 380px; padding: 22px; }
+  .scene-card:first-child .scene-title { font-size: 35px; }
+  .scene-card:first-child .scene-line { margin-top: 10px; font-size: 14px; }
+  .scene-card:not(:first-child) { min-height: 244px; }
+  .scene-card { border-radius: 18px; }
+  .scene-action { margin-top: 16px; padding: 11px 17px; }
+  .experience header { padding-inline: 2px; }
+  .experience :is(header, .garden) button { font-size: 13px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .scene-card:is(:hover,:focus-visible) img { transform: none; }
+}
