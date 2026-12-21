@@ -3,7 +3,7 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js'
 import { Reflector } from 'three/examples/jsm/objects/Reflector.js'
-import { asset } from './asset'
+import { gardenFiles } from './preloadProducts'
 
 const views = [
   { eye: [0, 1.49, 13.5], target: [0, 2.62, -1.1], lens: 31.5 },
@@ -14,41 +14,52 @@ const views = [
 function disposeModel(root: THREE.Object3D) {
   root.traverse(obj => {
     if (!(obj instanceof THREE.Mesh)) return
+    if (obj instanceof THREE.InstancedMesh) obj.dispose()
     obj.geometry.dispose()
     if (obj instanceof Reflector) obj.dispose()
     else obj.material.dispose()
   })
 }
 
-async function readModel(signal: AbortSignal, status: (s: string) => void) {
-  const response = await fetch(asset('experiences/autumn.glb'), { signal })
+async function readModel(url: string, signal: AbortSignal, received: (size: number) => void) {
+  const response = await fetch(url, { signal })
   if (!response.ok) throw new Error('HTTP ' + response.status)
-  const total = Number(response.headers.get('content-length'))
   const reader = response.body?.getReader()
   if (!reader) return response.arrayBuffer()
   const parts: BlobPart[] = []
-  let bytes = 0
   while (true) {
     const part = await reader.read()
     if (part.done) break
     parts.push(part.value)
-    bytes += part.value.length
-    const count = total ? Math.min(100, Math.round(bytes / total * 100)) + '%' : (bytes / 1e6).toFixed(1) + ' MB'
-    status('正在载入完整模型  ' + count)
+    received(part.value.length)
   }
   return new Blob(parts).arrayBuffer()
 }
 
 export async function createGarden(canvas: HTMLCanvasElement, signal: AbortSignal, status: (s: string) => void) {
-  const buffer = await readModel(signal, status)
-  signal.throwIfAborted()
-  status('正在解码红枫与水庭…')
+  const model = new THREE.Group()
   const decoder = new DRACOLoader().setWorkerLimit(3)
   const loader = new GLTFLoader().setDRACOLoader(decoder)
-  const { scene: model } = await loader.parseAsync(buffer, '').finally(() => decoder.dispose())
-  if (signal.aborted) {
+  let bytes = 0
+  let downloaded = 0
+  // The architecture and water use Draco. The foliage uses GPU instances.
+  // Decode each part as soon as it arrives, while the others are still in flight.
+  const results = await Promise.allSettled(gardenFiles.map(async url => {
+    const buffer = await readModel(url, signal, size => {
+      bytes += size
+      if (!signal.aborted) status('正在载入秋庭  ' + (bytes / 1e6).toFixed(1) + ' / 7.7 MB')
+    })
+    signal.throwIfAborted()
+    if (++downloaded === gardenFiles.length) status('正在解析红枫水庭…')
+    const part = await loader.parseAsync(buffer, '')
+    model.add(part.scene)
+  }))
+  decoder.dispose()
+  const failure = results.find(r => r.status === 'rejected')
+  if (signal.aborted || failure) {
     disposeModel(model)
     signal.throwIfAborted()
+    throw failure?.reason
   }
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true })
   const scene = new THREE.Scene()

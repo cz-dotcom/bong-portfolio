@@ -1,12 +1,14 @@
 import { useEffect, useRef, useState } from 'react'
 import { asset } from '../../lib/asset'
-import { allowPrefetch, warmImage } from '../../lib/preloadProducts'
+import { allowPrefetch, warmImage, warmGarden } from '../../lib/preloadProducts'
 import type { Garden } from '../../lib/garden'
 
 const views = [
   ['月门', 'court'], ['暮色', 'dusk'], ['苔岛', 'shore'], ['灯影', 'lantern'], ['白模', 'clay'],
 ] as const
-const photos = views.map(([, name]) => asset('experiences/autumn-' + name + '.png'))
+const originals = views.map(([, name]) => asset('experiences/autumn-' + name + '.png'))
+
+const photos = originals.map(url => url.replace('.png', '.webp'))
 
 type Mode = 'photos' | 'video' | 'model'
 
@@ -26,7 +28,10 @@ export default function GardenViewer({ cover }: { cover: string }) {
     if (mode !== 'photos') return
     setError(false)
     const image = new Image()
-    image.onload = () => setDisplay(image.src)
+    image.onload = () => {
+      setDisplay(image.src)
+      warmGarden()
+    }
     image.onerror = () => setError(true)
     image.src = photos[photo]
     return () => { image.onload = image.onerror = null }
@@ -75,13 +80,14 @@ export default function GardenViewer({ cover }: { cover: string }) {
         <button aria-pressed={mode === 'photos'} onClick={() => setMode('photos')}>原画</button>
         <button aria-pressed={mode === 'video'} onClick={() => setMode('video')}>运镜视频</button>
         <button aria-pressed={mode === 'model'} onPointerEnter={() => {
-          if (allowPrefetch()) void import('../../lib/garden').catch(() => {})
+          warmGarden()
         }} onClick={() => setMode('model')}>3D 交互</button>
       </div>
       {mode !== 'video' && (
         <div className="garden-bottom">
           <p role="status">{mode === 'model' ? status || '拖动旋转 · 滚轮或双指缩放'
-            : error ? '原图加载失败' : loadingPhoto ? '正在载入原图…' : 'Blender 原始渲染'}</p>
+            : error ? '图片加载失败' : loadingPhoto ? '正在载入高清图…' :
+              <a href={originals[photo]} target="_blank" rel="noopener noreferrer" className="pointer-events-auto underline underline-offset-4">查看原始 PNG ↗</a>}</p>
           <div>
             {error && <button onClick={() => retry(a => a + 1)}>重试</button>}
             {mode === 'photos' ? views.map(([name], i) =>

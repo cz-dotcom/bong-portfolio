@@ -2,68 +2,25 @@ import { asset } from './asset'
 import { preloadWeb3dScene } from './preloadWeb3d'
 import type { ProductCase } from '../data/products'
 
-const textures = ['ground', 'day', 'rooms', 'surface', 'clouds', 'sky', 'fire']
-const files = ['lujiazui.html?v=2', ...textures.map(n => 'air/' + n + '.webp')]
-const downloads = new Map<string, Promise<Blob>>()
-const progress = new Map<string, number>()
-const observers = new Set<(received: number) => void>()
+export const flightPage = asset('experiences/lujiazui.html?v=3')
+const textures = ['ground-start', 'day-start', 'surface', 'rooms-start', 'clouds-start', 'sky', 'fire']
+export const gardenFiles = ['court-0.glb', 'court-1.glb', 'court-trees.glb'].map(n => asset('experiences/' + n))
 
-function received(file: string, bytes: number) {
-  progress.set(file, bytes)
-  const sum = files.reduce((n, f) => n + (progress.get(f) ?? 0), 0)
-  observers.forEach(fn => fn(sum))
+const hinted = new Set<string>()
+function hint(href: string) {
+  if (hinted.has(href)) return
+  hinted.add(href)
+  const link = document.createElement('link')
+  link.rel = 'prefetch'
+  link.href = href
+  link.onerror = () => hinted.delete(href)
+  document.head.appendChild(link)
 }
 
-// Keep a single in-flight request per texture, even when the user opens
-// the experience while the portfolio is still preloading it.
-function download(file: string) {
-  const pending = downloads.get(file)
-  if (pending) return pending
-  const job = (async () => {
-    const abort = new AbortController()
-    let timer = window.setTimeout(() => abort.abort(), 45000)
-    try {
-      const r = await fetch(asset('experiences/' + file), { signal: abort.signal })
-      if (!r.ok) throw new Error('HTTP ' + r.status)
-      const reader = r.body?.getReader()
-      if (!reader) return r.blob()
-      const parts: BlobPart[] = []
-      let size = 0
-      while (true) {
-        const chunk = await reader.read()
-        if (chunk.done) break
-        window.clearTimeout(timer)
-        timer = window.setTimeout(() => abort.abort(), 45000)
-        parts.push(chunk.value)
-        size += chunk.value.byteLength
-        received(file, size)
-      }
-      return new Blob(parts, { type: file.includes('.html') ? 'text/html' : 'image/webp' })
-    } finally {
-      window.clearTimeout(timer)
-    }
-  })()
-  downloads.set(file, job)
-  job.catch(() => { downloads.delete(file); received(file, 0) })
-  return job
-}
-
-let flightPage: Promise<string> | undefined
-export function prepareFlight() {
-  if (!flightPage) {
-    flightPage = Promise.all(files.map(download)).then(async ([html]) => {
-      if (!(await html.text()).includes('flight-ready')) throw new Error('Unexpected flight file')
-      // Use normal same-origin navigation. Pages serves these resources with
-      // cache headers, so the frame can reuse the responses warmed above.
-      return asset('experiences/' + files[0])
-    }).catch(e => { flightPage = undefined; throw e })
-  }
-  return flightPage
-}
-
-export function watchFlight(fn: (bytes: number) => void) {
-  observers.add(fn)
-  return () => { observers.delete(fn) }
+export function warmGarden() {
+  if (!allowPrefetch()) return
+  void import('./garden').catch(() => {})
+  gardenFiles.forEach(hint)
 }
 
 const images = new Map<string, HTMLImageElement>()
@@ -81,9 +38,20 @@ export function allowPrefetch() {
   return !conn?.saveData && !/2g/.test(conn?.effectiveType ?? '')
 }
 
-export function warmProduct(id: ProductCase['id']) {
+// Only request the largest tower meshes on intent, so they do not compete with the first flight.
+const towerMeshes = [
+  'ZygXqDVa2zQwIyEbg0Gf1', 'a3TklLDGDMFMb1KhIeOnI', 'AGYxUfWHjh-X6LMNCDR67', '3JJg5s3ZxOxRI1TdFM5IY',
+]
+
+export function warmProduct(id: ProductCase['id'], intent = true) {
   if (!allowPrefetch()) return
-  if (id === 'flight') void prepareFlight().then(() => warmProduct('garden')).catch(() => {})
-  if (id === 'tower') void preloadWeb3dScene('11036').catch(() => {})
-  if (id === 'garden') warmImage(asset('experiences/autumn-court.png'))
+  if (id === 'flight') {
+    hint(flightPage)
+    textures.forEach(n => warmImage(asset('experiences/air/' + n + '.webp')))
+  }
+  if (id === 'tower') {
+    void preloadWeb3dScene('11036').catch(() => {})
+    if (intent) towerMeshes.forEach(n => hint(asset('static/scenes/11036/meshes/' + n + '.kmb')))
+  }
+  if (id === 'garden') warmImage(asset('experiences/autumn-court.webp'))
 }

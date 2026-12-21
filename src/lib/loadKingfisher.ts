@@ -27,6 +27,12 @@ function injectScript(src: string) {
 export function loadKingfisherRuntime() {
   if (!loaderPromise) {
     loaderPromise = (async () => {
+      // Fetch the dependent script while the larger runtime is being downloaded.
+      const hint = document.createElement('link')
+      hint.rel = 'preload'
+      hint.as = 'script'
+      hint.href = asset('static/kingfisher.js')
+      document.head.appendChild(hint)
       await injectScript(asset('static/kingfisher.core.js'))
       await injectScript(asset('static/kingfisher.js'))
     })().catch((error) => {

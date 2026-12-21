@@ -66,9 +66,10 @@ export default function ProductsSection() {
     const observer = new IntersectionObserver(([entry]) => {
       if (!entry.isIntersecting) return
       warmProduct('flight')
-      warmProduct('tower')
+      warmProduct('garden')
+      warmProduct('tower', false)
       observer.disconnect()
-    }, { rootMargin: '120% 0px' })
+    }, { rootMargin: '175% 0px' })
     observer.observe(gallery.current)
     return () => observer.disconnect()
   }, [])
@@ -82,7 +83,8 @@ export default function ProductsSection() {
         <div className="scene-grid">
           {PRODUCT_CASES.map(({ icon: Icon, ...info }, i) => (
             <button className="scene-card" key={info.id} onClick={() => setActive(PRODUCT_CASES[i])}
-              onPointerEnter={() => warmProduct(info.id)} onFocus={() => warmProduct(info.id)}
+              onPointerEnter={() => warmProduct(info.id)} onPointerDown={() => warmProduct(info.id)}
+              onFocus={() => warmProduct(info.id)}
               aria-haspopup="dialog" aria-label={info.title + '，' + info.action}>
               <img src={info.cover} alt="" loading="lazy" decoding="async" />
               <span className="scene-kicker"><Icon size={16} />{info.category}</span>
