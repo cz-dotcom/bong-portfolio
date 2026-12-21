@@ -23,14 +23,31 @@ export default function FlightViewer({ cover }: { cover: string }) {
       unwatch()
       setStatus('正在构建城市与航线…')
       setUrl(page)
-      timer = window.setTimeout(() => setStatus('三维初始化较慢，可继续等待或观看视频'), 25000)
+      timer = window.setTimeout(() => {
+        if (frame.current?.contentDocument?.body.classList.contains('ready')) setStatus('')
+        else setStatus('三维初始化较慢，可继续等待或观看视频')
+      }, 25000)
     }
+    const observer = new MutationObserver(() => {
+      if (frame.current?.contentDocument?.body.classList.contains('ready')) reveal()
+    })
+    function reveal() {
+      window.clearTimeout(timer)
+      observer.disconnect()
+      setStatus('')
+      frame.current?.focus()
+    }
+    function observeLoad(event: Event) {
+      if (event.target !== frame.current) return
+      const body = frame.current?.contentDocument?.body
+      if (body?.classList.contains('ready')) reveal()
+      else if (body) observer.observe(body, { attributes: true, attributeFilter: ['class'] })
+    }
+    document.addEventListener('load', observeLoad, true)
     function message(e: MessageEvent) {
       if (!frame.current || e.source !== frame.current.contentWindow || e.origin !== location.origin) return
       if (e.data === 'flight-ready') {
-        window.clearTimeout(timer)
-        setStatus('')
-        frame.current.focus()
+        reveal()
       } else if (e.data === 'flight-failed') {
         window.clearTimeout(timer)
         setStatus('三维场景启动失败，请检查浏览器的硬件加速设置')
@@ -46,6 +63,8 @@ export default function FlightViewer({ cover }: { cover: string }) {
       active = false
       unwatch()
       window.clearTimeout(timer)
+      observer.disconnect()
+      document.removeEventListener('load', observeLoad, true)
       window.removeEventListener('message', message)
     }
   }, [mode, attempt])

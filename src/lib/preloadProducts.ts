@@ -3,7 +3,7 @@ import { preloadWeb3dScene } from './preloadWeb3d'
 import type { ProductCase } from '../data/products'
 
 const textures = ['ground', 'day', 'rooms', 'surface', 'clouds', 'sky', 'fire']
-const files = ['lujiazui.html', ...textures.map(n => 'air/' + n + '.webp')]
+const files = ['lujiazui.html?v=2', ...textures.map(n => 'air/' + n + '.webp')]
 const downloads = new Map<string, Promise<Blob>>()
 const progress = new Map<string, number>()
 const observers = new Set<(received: number) => void>()
@@ -38,7 +38,7 @@ function download(file: string) {
         size += chunk.value.byteLength
         received(file, size)
       }
-      return new Blob(parts, { type: file.endsWith('html') ? 'text/html' : 'image/webp' })
+      return new Blob(parts, { type: file.includes('.html') ? 'text/html' : 'image/webp' })
     } finally {
       window.clearTimeout(timer)
     }
@@ -51,13 +51,11 @@ function download(file: string) {
 let flightPage: Promise<string> | undefined
 export function prepareFlight() {
   if (!flightPage) {
-    flightPage = Promise.all(files.map(download)).then(async ([html, ...images]) => {
-      let content = await html.text()
-      if (!content.includes('flight-ready')) throw new Error('Unexpected flight file')
-      images.forEach((image, i) => {
-        content = content.replace(files[i + 1], URL.createObjectURL(image))
-      })
-      return URL.createObjectURL(new Blob([content], { type: 'text/html;charset=utf-8' }))
+    flightPage = Promise.all(files.map(download)).then(async ([html]) => {
+      if (!(await html.text()).includes('flight-ready')) throw new Error('Unexpected flight file')
+      // Use normal same-origin navigation. Pages serves these resources with
+      // cache headers, so the frame can reuse the responses warmed above.
+      return asset('experiences/' + files[0])
     }).catch(e => { flightPage = undefined; throw e })
   }
   return flightPage
