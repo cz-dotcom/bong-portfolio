@@ -7,7 +7,7 @@ import {
   scheduleNonBlocking,
 } from '../../lib/wechatEnv'
 import type { Web3dManager } from '../../lib/web3d.js'
-import LoadingOverlay from './LoadingOverlay'
+
 
 type Web3dSceneViewerProps = {
   sceneId: string
@@ -48,6 +48,7 @@ export default function Web3dSceneViewer({
   const [loadPhase, setLoadPhase] = useState<'assets' | 'scene'>('assets')
   const [activeControl, setActiveControl] = useState<string>('侧视图')
 
+  const [retry, setRetry] = useState(0)
   const shouldLoad = nearView || inView
 
   useEffect(() => {
@@ -59,7 +60,7 @@ export default function Web3dSceneViewer({
       setInView(true)
     }
 
-    void preloadWeb3dScene(sceneId)
+    void preloadWeb3dScene(sceneId).catch(() => {})
 
     const nearObserver = new IntersectionObserver(
       ([entry]) => setNearView(entry.isIntersecting),
@@ -94,21 +95,17 @@ export default function Web3dSceneViewer({
     if (!canvas) return
 
     let cancelled = false
-    let renderFrames = 0
+
     setStatus('loading')
     setLoadPhase('assets')
 
     const markReady = () => {
+      globalThis.clearTimeout(timeoutId)
       if (!cancelled) setStatus('ready')
     }
 
     const timeoutId = globalThis.setTimeout(() => {
-      if (!cancelled && managerRef.current) {
-        console.warn('[Web3dSceneViewer] load timeout, showing scene anyway')
-        markReady()
-      } else if (!cancelled) {
-        setStatus('error')
-      }
+      if (!cancelled) setStatus('error')
     }, LOAD_TIMEOUT_MS)
 
     const startLoad = () => {
@@ -131,15 +128,8 @@ export default function Web3dSceneViewer({
           }
 
           manager.registerWeb3dListener({
-            onLoad: () => {
-              markReady()
-              globalThis.setTimeout(markReady, 1500)
-            },
+            onLoad: markReady,
             onLoadingHide: markReady,
-            onRender: () => {
-              renderFrames += 1
-              if (renderFrames >= 2) markReady()
-            },
           })
 
           managerRef.current = manager
@@ -158,7 +148,7 @@ export default function Web3dSceneViewer({
       managerRef.current?.destroy()
       managerRef.current = null
     }
-  }, [shouldLoad, sceneId, limitWidth, limitHeight])
+  }, [shouldLoad, sceneId, limitWidth, limitHeight, retry])
 
   const triggerSceneEvent = useCallback((event: string) => {
     const manager = managerRef.current
@@ -172,20 +162,15 @@ export default function Web3dSceneViewer({
 
   return (
     <div ref={hostRef} className={`relative h-full w-full bg-[#070707] ${className}`}>
-      {status === 'error' && fallbackImage ? (
-        <img
-          src={fallbackImage}
-          alt=""
-          aria-hidden
-          className="pointer-events-none absolute inset-0 z-0 h-full w-full object-cover opacity-40"
-        />
-      ) : null}
-
-      {showLoading ? (
-        <LoadingOverlay
-          label={loadPhase === 'scene' ? '3D 场景初始化中…' : '3D 资源加载中…'}
-        />
-      ) : null}
+      {(showLoading || status === 'error') && (
+        <div className="scene-wait" style={{ backgroundImage: 'url(' + fallbackImage + ')' }}>
+          <div>
+            <p role="status">{status === 'error' ? '楼宇场景加载超时或失败' :
+              loadPhase === 'scene' ? '正在渲染楼宇与设备…' : '正在加载楼宇资源…'}</p>
+            <button onClick={() => setRetry(n => n + 1)}>重新加载</button>
+          </div>
+        </div>
+      )}
 
       {demoNotice && status !== 'error' ? (
         <div className="pointer-events-none absolute bottom-16 left-3 z-10 sm:bottom-3">
@@ -215,12 +200,6 @@ export default function Web3dSceneViewer({
               </button>
             )
           })}
-        </div>
-      ) : null}
-
-      {status === 'error' ? (
-        <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center bg-[#070707]/90 px-4 text-center text-sm text-mist/55">
-          3D 场景加载失败，请刷新重试
         </div>
       ) : null}
 

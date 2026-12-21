@@ -1,223 +1,165 @@
 import * as THREE from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
-import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js'
+import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js'
 import { Reflector } from 'three/examples/jsm/objects/Reflector.js'
 import { asset } from './asset'
 
-// Model origins and viewpoints use Blender's Z-up to glTF Y-up conversion.
-export const views = [
-  { name: '鸟瞰', photo: 'aerial', eye: [-26, 29, 32], target: [0, .4, -1] },
-  { name: '前庭', photo: 'front', eye: [-19, 7, 29], target: [0, 3.6, .5] },
-  { name: '后院', photo: 'rear', eye: [-11.8, 4.2, -20.6], target: [0, 3.3, -9] },
-  { name: '黑松', photo: 'front', eye: [-5, 2.6, 10.7], target: [-8.15, 2.3, 3.3] },
-  { name: '红枫', photo: 'rear', eye: [-2.3, 2.4, -17.6], target: [-6.9, 2.2, -13.92] },
+const views = [
+  { eye: [0, 1.49, 13.5], target: [0, 2.62, -1.1], lens: 31.5 },
+  { eye: [3.56, 1.39, 6.76], target: [0, 2.04, -.65], lens: 44 },
+  { eye: [5.55, .69, 4.53], target: [4.78, .52, 2.18], lens: 58 },
 ]
-
-// Match the actual pool boundary, including the cut-outs for the paving.
-function poolReflection(mesh: THREE.Mesh) {
-  const points = mesh.geometry.getAttribute('position')
-  const positions = []
-  const p = new THREE.Vector3()
-  for (let i = 0; i < points.count; i++) {
-    p.fromBufferAttribute(points, i).applyMatrix4(mesh.matrixWorld)
-    positions.push(p.x, -p.z, 0)
-  }
-  const geometry = new THREE.BufferGeometry()
-  geometry.setIndex(mesh.geometry.index)
-  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3))
-  const reflection = new Reflector(geometry, {
-    textureWidth: 512, textureHeight: 512, multisample: 0, color: 0x426360, clipBias: .002,
-  })
-  reflection.rotation.x = -Math.PI / 2
-  reflection.position.y = p.y
-  mesh.visible = false
-  return reflection
-}
 
 function disposeModel(root: THREE.Object3D) {
   root.traverse(obj => {
     if (!(obj instanceof THREE.Mesh)) return
     obj.geometry.dispose()
-    if (obj instanceof Reflector) return obj.dispose()
-    const materials: THREE.Material[] = Array.isArray(obj.material) ? obj.material : [obj.material]
-    materials.forEach(m => m.dispose())
-    if (obj instanceof THREE.InstancedMesh) obj.dispose()
+    if (obj instanceof Reflector) obj.dispose()
+    else obj.material.dispose()
   })
 }
 
-export function createGarden(canvas: HTMLCanvasElement, ready: () => void, fail: () => void) {
+async function readModel(signal: AbortSignal, status: (s: string) => void) {
+  const response = await fetch(asset('experiences/autumn.glb'), { signal })
+  if (!response.ok) throw new Error('HTTP ' + response.status)
+  const total = Number(response.headers.get('content-length'))
+  const reader = response.body?.getReader()
+  if (!reader) return response.arrayBuffer()
+  const parts: BlobPart[] = []
+  let bytes = 0
+  while (true) {
+    const part = await reader.read()
+    if (part.done) break
+    parts.push(part.value)
+    bytes += part.value.length
+    const count = total ? Math.min(100, Math.round(bytes / total * 100)) + '%' : (bytes / 1e6).toFixed(1) + ' MB'
+    status('正在载入完整模型  ' + count)
+  }
+  return new Blob(parts).arrayBuffer()
+}
+
+export async function createGarden(canvas: HTMLCanvasElement, signal: AbortSignal, status: (s: string) => void) {
+  const buffer = await readModel(signal, status)
+  signal.throwIfAborted()
+  status('正在解码红枫与水庭…')
+  const decoder = new DRACOLoader().setWorkerLimit(3)
+  const loader = new GLTFLoader().setDRACOLoader(decoder)
+  const { scene: model } = await loader.parseAsync(buffer, '').finally(() => decoder.dispose())
+  if (signal.aborted) {
+    disposeModel(model)
+    signal.throwIfAborted()
+  }
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true })
   const scene = new THREE.Scene()
-  scene.fog = new THREE.Fog(0xdce5e7, 51, 110)
-  const skyStrip = document.createElement('canvas')
-  skyStrip.width = 1
-  skyStrip.height = 256
-  const backdrop = new THREE.CanvasTexture(skyStrip)
-  backdrop.colorSpace = THREE.SRGBColorSpace
-  scene.background = backdrop
-  // Extend the photographed plot into the fog at high camera angles.
-  const horizon = new THREE.Mesh(
-    new THREE.PlaneGeometry(660, 660),
-    new THREE.MeshBasicMaterial({ fog: false }),
-  )
-  horizon.position.y = -1.25
-  horizon.rotation.x = -Math.PI / 2
-  scene.add(horizon)
-  const grain = new Uint8Array(256 * 256 * 4)
-  for (let i = 0; i < grain.length; i += 4) {
-    const tone = 108 + Math.random() * 147
-    grain.set([tone, tone, tone, 255], i)
-  }
-  const grass = new THREE.DataTexture(grain, 256, 256)
-  grass.wrapS = grass.wrapT = THREE.RepeatWrapping
-  grass.generateMipmaps = true
-  grass.minFilter = THREE.LinearMipmapLinearFilter
-  grass.magFilter = THREE.LinearFilter
-  grass.needsUpdate = true
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.6))
+  scene.fog = new THREE.FogExp2(0xc9d4de, .018)
+  renderer.setPixelRatio(window.devicePixelRatio)
   renderer.shadowMap.enabled = true
   renderer.shadowMap.type = THREE.PCFShadowMap
   renderer.shadowMap.autoUpdate = false
-
-  const camera = new THREE.PerspectiveCamera(45, 1, .06, 240)
+  const camera = new THREE.PerspectiveCamera(38, 1, .04, 260)
   const orbit = new OrbitControls(camera, canvas)
-  orbit.minDistance = 1.5
-  orbit.maxDistance = 65
-  orbit.maxPolarAngle = Math.PI * .493
-  orbit.maxTargetRadius = 23
-  orbit.zoomSpeed = .85
-  const sky = new THREE.HemisphereLight()
-  const sun = new THREE.DirectionalLight()
+  orbit.minDistance = 1
+  orbit.maxDistance = 14.7
+  orbit.minPolarAngle = 1.19
+  orbit.maxPolarAngle = 1.68
+  orbit.minAzimuthAngle = -.93
+  orbit.maxAzimuthAngle = .93
+  orbit.enablePan = false
+  const sky = new THREE.HemisphereLight(0xfff7ef, 0xe7c8ab, 1.5)
+  const sun = new THREE.DirectionalLight(0xffdbad, 3)
+  sun.position.set(-8, 11, 4)
   sun.castShadow = true
-  const resolution = window.innerWidth < 700 ? 1024 : 2048
-  sun.shadow.mapSize.set(resolution, resolution)
-  Object.assign(sun.shadow.camera, { left: -24, right: 24, top: 24, bottom: -24, near: .5, far: 115 })
+  sun.shadow.mapSize.set(2048, 2048)
+  Object.assign(sun.shadow.camera, { left: -11, right: 11, top: 11, bottom: -11, near: .1, far: 42 })
   sun.shadow.camera.updateProjectionMatrix()
-  sun.shadow.normalBias = .025
-  sun.shadow.bias = -.00015
-  sun.shadow.radius = 2
-  scene.add(sky, sun)
+  sun.shadow.normalBias = .01
+  sun.shadow.bias = -.00012
+  scene.add(sky, sun, model)
+  for (const [x, z] of [[-6.06, -3.9], [6.06, -3.9], [4.7, -.95], [4.78, 2.18], [-6.17, 3.4]]) {
+    const lamp = new THREE.PointLight(0xffaf65, 4.2, 6)
+    lamp.position.set(x, .68, z)
+    scene.add(lamp)
+  }
+  model.traverse(obj => {
+    if (!(obj instanceof THREE.Mesh)) return
+    const m = obj.material as THREE.MeshStandardMaterial
+    const name = m.name
+    if (name.startsWith('Water')) {
+      // Reuse the authored wave mesh. The reflector's local normal is +Z.
+      obj.visible = false
+      const surface = new Reflector(obj.geometry.rotateX(Math.PI / 2), {
+        color: 0x607e76, textureWidth: 1536, textureHeight: 1024, clipBias: .002, multisample: 2,
+      })
+      surface.rotation.x = -Math.PI / 2
+      scene.add(surface)
+      return
+    }
+    if (/^(Hills|Cryptomeria)/.test(name)) {
+      m.color.lerp(new THREE.Color(0x8c9da9), .65)
+      return
+    }
+    if (/^(Mulberry|Concealed)/.test(name)) {
+      m.emissive.set(0xffbf87)
+      m.emissiveIntensity = 1.35
+      return
+    }
+    if (name.startsWith('Acer')) m.side = THREE.DoubleSide
+    obj.castShadow = !/^(Vein|Long grain|Mortar|Smoked cedar)/.test(name)
+    obj.receiveShadow = true
+  })
 
-  let disposed = false
-  let loaded = false
-  let frame = 0
   let current = 0
+  let frame = 0
   function draw() {
-    if (!loaded || disposed || frame) return
+    if (frame || signal.aborted) return
     frame = requestAnimationFrame(() => {
       frame = 0
       renderer.render(scene, camera)
     })
   }
-  function light(evening: boolean) {
-    sun.position.fromArray(evening ? [-42, 16, 8] : [24, 36, 18])
-    sun.color.set(evening ? 0xffb16b : 0xffefd4)
-    sun.intensity = evening ? 3.5 : 2.55
-    sky.color.set(evening ? 0xe6d6ff : 0xe0efff)
-    sky.groundColor.set(evening ? 0x9a7861 : 0xd6c4a7)
-    sky.intensity = evening ? 1.05 : 1.75
-    scene.fog!.color.set(evening ? 0xf6d1b1 : 0xdce5e7)
-    horizon.material.color.copy(scene.fog!.color)
-    const ctx = skyStrip.getContext('2d')!
-    const gradient = ctx.createLinearGradient(0, 0, 0, 135)
-    gradient.addColorStop(0, evening ? '#827e9a' : '#95b7d3')
-    gradient.addColorStop(1, evening ? '#f6d1b1' : '#dce5e7')
-    ctx.fillStyle = gradient
-    ctx.fillRect(0, 0, 1, skyStrip.height)
-    backdrop.needsUpdate = true
+  function light(dusk: boolean) {
+    sun.intensity = dusk ? .48 : 3.1
+    sun.color.set(dusk ? 0xff9060 : 0xffdaa3)
+    sky.color.set(dusk ? 0x789ce3 : 0xf3f6ff)
+    sky.intensity = dusk ? .68 : 1.46
+    scene.background = new THREE.Color(dusk ? 0x233f67 : 0xcbd9e5)
+    scene.fog!.color.copy(scene.background)
     renderer.shadowMap.needsUpdate = true
-    draw()
-  }
-  function view(i: number) {
-    current = i
-    const { eye, target } = views[i]
-    orbit.target.fromArray(target)
-    camera.position.fromArray(eye)
-    if (camera.aspect < 1 && i < 2) {
-      camera.position.sub(orbit.target).multiplyScalar(1.33).add(orbit.target)
-    }
-    orbit.update()
     draw()
   }
   function resize() {
     const { clientWidth: w, clientHeight: h } = canvas
     if (!w || !h) return
-    const portrait = camera.aspect < 1
     camera.aspect = w / h
-    camera.fov = camera.aspect < 1 ? 68 : 45
+    camera.fov = THREE.MathUtils.radToDeg(2 * Math.atan(18 / views[current].lens / Math.max(.78, Math.min(1.78, camera.aspect))))
     camera.updateProjectionMatrix()
     renderer.setSize(w, h, false)
-    if (portrait !== (camera.aspect < 1)) view(current)
     draw()
   }
-  function failed() {
-    if (!disposed) fail()
+  function view(i: number) {
+    current = i
+    orbit.target.fromArray(views[i].target)
+    camera.position.fromArray(views[i].eye)
+    orbit.update()
+    resize()
   }
   const observer = new ResizeObserver(resize)
   observer.observe(canvas)
-  canvas.addEventListener('webglcontextlost', failed)
   orbit.addEventListener('change', draw)
-  resize()
   view(0)
   light(false)
-  const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
-  loader.load(asset('experiences/garden.glb'), ({ scene: model }) => {
-    if (disposed) return disposeModel(model)
-    model.updateMatrixWorld()
-    model.traverse(obj => {
-      if (!(obj instanceof THREE.Mesh)) return
-      const m = obj.material as THREE.MeshStandardMaterial
-      const code = m.name.slice(0, 2)
-      obj.castShadow = code !== '11' && code !== '12' && code !== '17'
-      obj.receiveShadow = true
-      if (code === '11') {
-        m.color.set(0x34484e)
-        m.transparent = true
-        m.opacity = .48
-        m.depthWrite = false
-        m.roughness = .16
-      } else if (code === '12') {
-        if (window.innerWidth >= 800 && renderer.extensions.has('EXT_color_buffer_float')) {
-          scene.add(poolReflection(obj))
-        }
-        m.color.set(0x335959)
-        m.roughness = .13
-      } else if (code === '17') {
-        const pos = obj.geometry.getAttribute('position')
-        const uv = new THREE.BufferAttribute(new Float32Array(pos.count * 2), 2)
-        const p = new THREE.Vector3()
-        for (let i = 0; i < pos.count; i++) {
-          p.fromBufferAttribute(pos, i).applyMatrix4(obj.matrixWorld)
-          uv.setXY(i, p.x / 18, p.z / 18)
-        }
-        obj.geometry.setAttribute('uv', uv)
-        m.map = grass
-        m.color.set(0x6d7b47)
-      } else if (['20', '21', '22'].includes(code)) {
-        m.side = THREE.DoubleSide
-      }
-    })
-    scene.add(model)
-    loaded = true
-    renderer.render(scene, camera)
-    ready()
-  }, undefined, failed)
-
   return {
     light, view,
     dispose() {
-      disposed = true
       cancelAnimationFrame(frame)
       observer.disconnect()
-      canvas.removeEventListener('webglcontextlost', failed)
       orbit.dispose()
       disposeModel(scene)
-      backdrop.dispose()
-      grass.dispose()
       sun.shadow.dispose()
       renderer.dispose()
     },
   }
 }
-export type Garden = ReturnType<typeof createGarden>
+
+export type Garden = Awaited<ReturnType<typeof createGarden>>

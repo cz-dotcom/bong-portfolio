@@ -13,11 +13,11 @@ export const PRODUCT_CASES = [
   },
   {
     id: 'garden',
-    title: '松间庭院',
+    title: '秋庭 · 红枫水庭',
     category: 'Blender',
-    cover: asset('experiences/front.webp'),
+    cover: asset('experiences/autumn.webp'),
     icon: Trees,
-    description: '绕过池畔黑松，看看后院的红枫与茶亭。',
+    description: '从月门望向池心，细看红枫、苔石与灯影。',
     action: '漫游庭院',
   },
   {

@@ -10,7 +10,10 @@ let activePreloadPromise: Promise<void> | null = null
 
 export function preloadWeb3dModule() {
   if (!web3dModulePromise) {
-    web3dModulePromise = import('./web3d.js')
+    web3dModulePromise = import('./web3d.js').catch(error => {
+      web3dModulePromise = null
+      throw error
+    })
   }
   return web3dModulePromise
 }
@@ -40,6 +43,7 @@ export function preloadWeb3dScene(sceneId: string) {
   }
 
   activePreloadId = sceneId
+  prefetchSceneManifest(sceneId)
   activePreloadPromise = Promise.all([
     loadKingfisherRuntime(),
     preloadWeb3dModule(),

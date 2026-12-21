@@ -1,78 +1,99 @@
 import { useEffect, useRef, useState } from 'react'
-import { Box, Image, RotateCcw, Sun, Sunset } from 'lucide-react'
 import { asset } from '../../lib/asset'
-import { createGarden, views, type Garden } from '../../lib/garden'
+import { allowPrefetch, warmImage } from '../../lib/preloadProducts'
+import type { Garden } from '../../lib/garden'
 
-export default function GardenViewer() {
+const views = [
+  ['月门', 'court'], ['暮色', 'dusk'], ['苔岛', 'shore'], ['灯影', 'lantern'], ['白模', 'clay'],
+] as const
+const photos = views.map(([, name]) => asset('experiences/autumn-' + name + '.png'))
+
+type Mode = 'photos' | 'video' | 'model'
+
+export default function GardenViewer({ cover }: { cover: string }) {
+  const [mode, setMode] = useState<Mode>('photos')
+  const [photo, setPhoto] = useState(0)
+  const [display, setDisplay] = useState(cover)
+  const [error, setError] = useState(false)
+  const [angle, setAngle] = useState(0)
+  const [dusk, setDusk] = useState(false)
+  const [status, setStatus] = useState('')
+  const [attempt, retry] = useState(0)
   const canvas = useRef<HTMLCanvasElement>(null)
   const garden = useRef<Garden | null>(null)
-  const [state, setState] = useState<'loading' | 'ready' | 'error'>('loading')
-  const [index, setIndex] = useState(0)
-  const [evening, setEvening] = useState(false)
-  const [photo, setPhoto] = useState(false)
-  const still = state === 'error' || photo
 
   useEffect(() => {
-    const failed = () => {
-      setIndex(0)
-      setState('error')
-    }
-    try {
-      garden.current = createGarden(canvas.current!, () => setState('ready'), failed)
-    } catch {
-      failed()
-    }
+    if (mode !== 'photos') return
+    setError(false)
+    const image = new Image()
+    image.onload = () => setDisplay(image.src)
+    image.onerror = () => setError(true)
+    image.src = photos[photo]
+    return () => { image.onload = image.onerror = null }
+  }, [photo, mode, attempt])
+
+  useEffect(() => {
+    if (mode !== 'model') return
+    let active = true
+    const abort = new AbortController()
+    const timeout = window.setTimeout(() => abort.abort(), 120000)
+    setAngle(0)
+    setDusk(false)
+    setError(false)
+    setStatus('正在准备三维场景…')
+    import('../../lib/garden').then(async ({ createGarden }) => {
+      if (!active) return
+      const viewer = await createGarden(canvas.current!, abort.signal, setStatus)
+      if (!active) return viewer.dispose()
+      garden.current = viewer
+      setStatus('')
+    }).catch(() => {
+      if (active) {
+        setError(true)
+        setStatus('三维加载失败，可重试或切换到原画')
+      }
+    }).finally(() => window.clearTimeout(timeout))
     return () => {
+      active = false
+      window.clearTimeout(timeout)
+      abort.abort()
       garden.current?.dispose()
       garden.current = null
     }
-  }, [])
+  }, [mode, attempt])
 
-  function goTo(i: number) {
-    garden.current?.view(i)
-    setIndex(i)
-  }
-
-  function showPhoto() {
-    if (index > 2) goTo(index === 3 ? 1 : 2)
-    setPhoto(!photo)
-  }
-
+  const loadingPhoto = mode === 'photos' && !display.endsWith(photos[photo])
   return (
     <div className="garden">
-      <canvas ref={canvas} aria-label="松间庭院三维模型，拖动旋转，滚轮或双指缩放" />
-      {(still || state === 'loading') && (
-        <img src={asset('experiences/' + views[index].photo + '.webp')} alt={views[index].name + ' · Blender 渲染图'} />
-      )}
-      {state === 'loading' ? (
-        <div className="scene-loader" role="status">正在加载庭院模型…</div>
-      ) : (
-        <>
-          {state === 'ready' && (
-            <div className="garden-tools">
-              {!photo && <>
-                <button onClick={() => goTo(index)} aria-label="重置视角"><RotateCcw size={17} /></button>
-                <button onClick={() => {
-                  garden.current?.light(!evening)
-                  setEvening(!evening)
-                }}>
-                  {evening ? <Sun size={17} /> : <Sunset size={17} />}{evening ? '日光' : '夕照'}
-                </button>
-              </>}
-              <button onClick={showPhoto}>
-                {photo ? <Box size={17} /> : <Image size={17} />}{photo ? '返回 3D' : '渲染图'}
-              </button>
-            </div>
-          )}
-          <div className="garden-bottom">
-            <p>{state === 'error' ? '此设备未能加载 3D，已切换为渲染图' :
-              photo ? 'Blender 原始渲染' : '拖动旋转 · 滚轮或双指缩放'}</p>
-            <div>
-              {views.slice(0, still ? 3 : views.length).map((v, i) =>
-                <button key={v.name} aria-pressed={index === i} onClick={() => goTo(i)}>{v.name}</button>)}
-            </div>
+      {mode === 'model' && <canvas ref={canvas} aria-label="红枫水庭，拖动旋转，滚轮或双指缩放" />}
+      {mode === 'video' ? (
+        <video className="tour" autoPlay muted playsInline controls poster={display} src={asset('experiences/autumn-tour.mp4')} />
+      ) : mode === 'photos' || status ? (
+        <img src={display} alt="秋庭 · Blender 渲染" />
+      ) : null}
+      <div className="garden-tools">
+        <button aria-pressed={mode === 'photos'} onClick={() => setMode('photos')}>原画</button>
+        <button aria-pressed={mode === 'video'} onClick={() => setMode('video')}>运镜视频</button>
+        <button aria-pressed={mode === 'model'} onPointerEnter={() => {
+          if (allowPrefetch()) void import('../../lib/garden').catch(() => {})
+        }} onClick={() => setMode('model')}>3D 交互</button>
+      </div>
+      {mode !== 'video' && (
+        <div className="garden-bottom">
+          <p role="status">{mode === 'model' ? status || '拖动旋转 · 滚轮或双指缩放'
+            : error ? '原图加载失败' : loadingPhoto ? '正在载入原图…' : 'Blender 原始渲染'}</p>
+          <div>
+            {error && <button onClick={() => retry(a => a + 1)}>重试</button>}
+            {mode === 'photos' ? views.map(([name], i) =>
+              <button key={name} onPointerEnter={() => { if (allowPrefetch()) warmImage(photos[i]) }}
+                aria-pressed={photo === i} onClick={() => setPhoto(i)}>{name}</button>
+            ) : status ? <button onClick={() => setMode('photos')}>返回原画</button> : <>
+              {['月门', '池畔', '灯影'].map((name, i) => <button key={name} aria-pressed={angle === i}
+                onClick={() => { garden.current?.view(i); setAngle(i) }}>{name}</button>)}
+              <button onClick={() => { garden.current?.light(!dusk); setDusk(!dusk) }}>{dusk ? '日景' : '暮色'}</button>
+            </>}
           </div>
-        </>
+        </div>
       )}
     </div>
   )

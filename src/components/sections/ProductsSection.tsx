@@ -1,17 +1,15 @@
 import { ArrowUpRight, ChevronLeft, Expand, Shrink } from 'lucide-react'
-import { lazy, Suspense, useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { PRODUCT_CASES, type ProductCase } from '../../data/products'
-import { asset } from '../../lib/asset'
+import FlightViewer from '../ui/FlightViewer'
+import { allowPrefetch, warmProduct } from '../../lib/preloadProducts'
+import Garden from '../ui/GardenViewer'
 import Web3dSceneViewer from '../ui/Web3dSceneViewer'
 import './products.css'
-
-const Garden = lazy(() => import('../ui/GardenViewer'))
 
 function Experience({ product, exit }: { product: ProductCase; exit: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null)
   const [full, setFull] = useState(false)
-  const [loading, setLoading] = useState(true)
-  const [failed, setFailed] = useState(false)
   const flight = product.id === 'flight'
 
   useEffect(() => {
@@ -48,25 +46,9 @@ function Experience({ product, exit }: { product: ProductCase; exit: () => void 
         </header>
         <div className="experience-view">
           {flight ? (
-            <>
-              <iframe
-                title={product.title}
-                src={asset('experiences/lujiazui.html')}
-                allowFullScreen
-                onLoad={e => {
-                  const frame = e.currentTarget
-                  setFailed(!frame.contentDocument?.getElementById('view'))
-                  setLoading(false)
-                  frame.focus()
-                }}
-              />
-              {loading && <div className="scene-loader" role="status">正在加载陆家嘴…</div>}
-              {failed && <div className="scene-loader" role="alert">飞行场景加载失败，请返回重试</div>}
-            </>
+            <FlightViewer cover={product.cover} />
           ) : product.id === 'garden' ? (
-            <Suspense fallback={<div className="scene-loader">正在准备庭院…</div>}>
-              <Garden />
-            </Suspense>
+            <Garden cover={product.cover} />
           ) : (
             <Web3dSceneViewer sceneId="11036" fallbackImage={product.cover} demoNotice="个人渲染示意，非实际项目" />
           )}
@@ -78,8 +60,20 @@ function Experience({ product, exit }: { product: ProductCase; exit: () => void 
 
 export default function ProductsSection() {
   const [active, setActive] = useState<ProductCase | null>(null)
+  const gallery = useRef<HTMLElement>(null)
+  useEffect(() => {
+    if (!allowPrefetch() || !gallery.current) return
+    const observer = new IntersectionObserver(([entry]) => {
+      if (!entry.isIntersecting) return
+      warmProduct('flight')
+      warmProduct('tower')
+      observer.disconnect()
+    }, { rootMargin: '120% 0px' })
+    observer.observe(gallery.current)
+    return () => observer.disconnect()
+  }, [])
   return (
-    <section id="products" className="relative z-10 -mt-10 rounded-t-[40px] bg-dark sm:-mt-12 md:-mt-14">
+    <section ref={gallery} id="products" className="relative z-10 -mt-10 rounded-t-[40px] bg-dark sm:-mt-12 md:-mt-14">
       <div className="product-gallery">
         <div className="gallery-heading">
           <h2 className="hero-heading font-black uppercase">Product</h2>
@@ -88,6 +82,7 @@ export default function ProductsSection() {
         <div className="scene-grid">
           {PRODUCT_CASES.map(({ icon: Icon, ...info }, i) => (
             <button className="scene-card" key={info.id} onClick={() => setActive(PRODUCT_CASES[i])}
+              onPointerEnter={() => warmProduct(info.id)} onFocus={() => warmProduct(info.id)}
               aria-haspopup="dialog" aria-label={info.title + '，' + info.action}>
               <img src={info.cover} alt="" loading="lazy" decoding="async" />
               <span className="scene-kicker"><Icon size={16} />{info.category}</span>
