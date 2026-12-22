@@ -3,12 +3,14 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js'
 import { Reflector } from 'three/examples/jsm/objects/Reflector.js'
-import { gardenFiles } from './preloadProducts'
+import { asset } from './asset'
+import { shadeGarden, waterSurface, lanterns } from './gardenMaterials'
+import { gardenFiles, gardenMaps } from './preloadProducts'
 
 const views = [
-  { eye: [0, 1.49, 13.5], target: [0, 2.62, -1.1], lens: 31.5 },
-  { eye: [3.56, 1.39, 6.76], target: [0, 2.04, -.65], lens: 44 },
-  { eye: [5.55, .69, 4.53], target: [4.78, .52, 2.18], lens: 58 },
+  { eye: [0, 1.49, 13.5], target: [0, 1.49, -1], lens: 31.5, shift: .071 },
+  { eye: [2.76, 1.58, 7.84], target: [-.60, 2.02, -1], lens: 33, shift: .018 },
+  { eye: [5.55, .69, 4.53], target: [4.78, .52, 2.18], lens: 58, shift: 0 },
 ]
 
 function disposeModel(root: THREE.Object3D) {
@@ -38,87 +40,60 @@ async function readModel(url: string, signal: AbortSignal, received: (size: numb
 
 export async function createGarden(canvas: HTMLCanvasElement, signal: AbortSignal, status: (s: string) => void) {
   const model = new THREE.Group()
-  const decoder = new DRACOLoader().setWorkerLimit(3)
+  // Vite's dependency prebundler relocates the relative decoder URLs in dev.
+  const manager = new THREE.LoadingManager()
+  if (import.meta.env.DEV) manager.setURLModifier(url =>
+    asset(url.endsWith('.wasm') ? 'static/draco_decoder_gltf.wasm' : 'static/draco_wasm_wrapper_gltf.js'))
+  const decoder = new DRACOLoader(manager).setWorkerLimit(3)
   const loader = new GLTFLoader().setDRACOLoader(decoder)
+  const textures = new THREE.TextureLoader()
+  const maps: THREE.Texture[] = []
+  const lightMaps = gardenMaps.map(async (url, i) => {
+    const tex = await textures.loadAsync(url)
+    tex.flipY = i % 3 !== 0
+    tex.anisotropy = 4
+    maps[i] = tex
+  })
   let bytes = 0
   let downloaded = 0
-  // The architecture and water use Draco. The foliage uses GPU instances.
+  // The architecture and island use Draco. The foliage uses GPU instances.
   // Decode each part as soon as it arrives, while the others are still in flight.
-  const results = await Promise.allSettled(gardenFiles.map(async url => {
+  const results = await Promise.allSettled([...lightMaps, ...gardenFiles.map(async url => {
     const buffer = await readModel(url, signal, size => {
       bytes += size
-      if (!signal.aborted) status('正在载入秋庭  ' + (bytes / 1e6).toFixed(1) + ' / 7.7 MB')
+      if (!signal.aborted) status('正在载入秋庭  ' + (bytes / 1e6).toFixed(1) + ' / 7.5 MB')
     })
     signal.throwIfAborted()
     if (++downloaded === gardenFiles.length) status('正在解析红枫水庭…')
     const part = await loader.parseAsync(buffer, '')
     model.add(part.scene)
-  }))
+  })])
   decoder.dispose()
   const failure = results.find(r => r.status === 'rejected')
   if (signal.aborted || failure) {
+    maps.forEach(t => t.dispose())
     disposeModel(model)
     signal.throwIfAborted()
     throw failure?.reason
   }
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true })
   const scene = new THREE.Scene()
-  scene.fog = new THREE.FogExp2(0xc9d4de, .018)
-  renderer.setPixelRatio(window.devicePixelRatio)
-  renderer.shadowMap.enabled = true
-  renderer.shadowMap.type = THREE.PCFShadowMap
-  renderer.shadowMap.autoUpdate = false
-  const camera = new THREE.PerspectiveCamera(38, 1, .04, 260)
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))
+  const camera = new THREE.PerspectiveCamera(38, 1, .04, 280)
   const orbit = new OrbitControls(camera, canvas)
-  orbit.minDistance = 1
-  orbit.maxDistance = 14.7
-  orbit.minPolarAngle = 1.19
-  orbit.maxPolarAngle = 1.68
-  orbit.minAzimuthAngle = -.93
-  orbit.maxAzimuthAngle = .93
+  orbit.minPolarAngle = 1.28
+  orbit.maxPolarAngle = 1.65
   orbit.enablePan = false
-  const sky = new THREE.HemisphereLight(0xfff7ef, 0xe7c8ab, 1.5)
-  const sun = new THREE.DirectionalLight(0xffdbad, 3)
-  sun.position.set(-8, 11, 4)
-  sun.castShadow = true
-  sun.shadow.mapSize.set(2048, 2048)
-  Object.assign(sun.shadow.camera, { left: -11, right: 11, top: 11, bottom: -11, near: .1, far: 42 })
-  sun.shadow.camera.updateProjectionMatrix()
-  sun.shadow.normalBias = .01
-  sun.shadow.bias = -.00012
-  scene.add(sky, sun, model)
-  for (const [x, z] of [[-6.06, -3.9], [6.06, -3.9], [4.7, -.95], [4.78, 2.18], [-6.17, 3.4]]) {
-    const lamp = new THREE.PointLight(0xffaf65, 4.2, 6)
-    lamp.position.set(x, .68, z)
-    scene.add(lamp)
-  }
-  model.traverse(obj => {
-    if (!(obj instanceof THREE.Mesh)) return
-    const m = obj.material as THREE.MeshStandardMaterial
-    const name = m.name
-    if (name.startsWith('Water')) {
-      // Reuse the authored wave mesh. The reflector's local normal is +Z.
-      obj.visible = false
-      const surface = new Reflector(obj.geometry.rotateX(Math.PI / 2), {
-        color: 0x607e76, textureWidth: 1536, textureHeight: 1024, clipBias: .002, multisample: 2,
-      })
-      surface.rotation.x = -Math.PI / 2
-      scene.add(surface)
-      return
-    }
-    if (/^(Hills|Cryptomeria)/.test(name)) {
-      m.color.lerp(new THREE.Color(0x8c9da9), .65)
-      return
-    }
-    if (/^(Mulberry|Concealed)/.test(name)) {
-      m.emissive.set(0xffbf87)
-      m.emissiveIntensity = 1.35
-      return
-    }
-    if (name.startsWith('Acer')) m.side = THREE.DoubleSide
-    obj.castShadow = !/^(Vein|Long grain|Mortar|Smoked cedar)/.test(name)
-    obj.receiveShadow = true
-  })
+  const night = { value: 0 }
+  // Continue the cedar screen beyond the original 16:9 camera on wide displays.
+  const cedar = new THREE.MeshStandardMaterial()
+  cedar.name = 'Smoked cedar'
+  const screen = new THREE.InstancedMesh(new THREE.BoxGeometry(.344, 7.85, .093), cedar, 16)
+  for (let i = 0; i < 16; i++) screen.setMatrixAt(i, new THREE.Matrix4().makeTranslation(-7.48, 4.13, -4.6 + (i + 9) * .314))
+  model.add(screen)
+  shadeGarden(model, maps, night)
+  const water = waterSurface(night)
+  scene.add(model, water, lanterns(night))
 
   let current = 0
   let frame = 0
@@ -130,26 +105,29 @@ export async function createGarden(canvas: HTMLCanvasElement, signal: AbortSigna
     })
   }
   function light(dusk: boolean) {
-    sun.intensity = dusk ? .48 : 3.1
-    sun.color.set(dusk ? 0xff9060 : 0xffdaa3)
-    sky.color.set(dusk ? 0x789ce3 : 0xf3f6ff)
-    sky.intensity = dusk ? .68 : 1.46
-    scene.background = new THREE.Color(dusk ? 0x233f67 : 0xcbd9e5)
-    scene.fog!.color.copy(scene.background)
-    renderer.shadowMap.needsUpdate = true
+    night.value = dusk ? 1 : 0
+    scene.background = new THREE.Color(dusk ? 0x284e75 : 0xbbcadb)
     draw()
   }
   function resize() {
     const { clientWidth: w, clientHeight: h } = canvas
     if (!w || !h) return
     camera.aspect = w / h
-    camera.fov = THREE.MathUtils.radToDeg(2 * Math.atan(18 / views[current].lens / Math.max(.78, Math.min(1.78, camera.aspect))))
+    const framing = Math.max(.72, Math.min(current === 0 ? 1.91 : 1.78, camera.aspect))
+    camera.fov = THREE.MathUtils.radToDeg(2 * Math.atan(18 / views[current].lens / framing))
     camera.updateProjectionMatrix()
+    // Match the Blender lens shift without tilting the moon gate or the columns.
+    camera.projectionMatrix.elements[9] = 2 * views[current].shift * framing
+    camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert()
     renderer.setSize(w, h, false)
     draw()
   }
   function view(i: number) {
     current = i
+    orbit.maxDistance = [14.7, 10.3, 4.7][i]
+    orbit.minDistance = [5.7, 3.3, 1.45][i]
+    orbit.minAzimuthAngle = [-.46, -.69, -.81][i]
+    orbit.maxAzimuthAngle = [.46, .69, .47][i]
     orbit.target.fromArray(views[i].target)
     camera.position.fromArray(views[i].eye)
     orbit.update()
@@ -167,7 +145,7 @@ export async function createGarden(canvas: HTMLCanvasElement, signal: AbortSigna
       observer.disconnect()
       orbit.dispose()
       disposeModel(scene)
-      sun.shadow.dispose()
+      maps.forEach(t => t.dispose())
       renderer.dispose()
     },
   }

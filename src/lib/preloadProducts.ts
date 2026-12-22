@@ -4,7 +4,10 @@ import type { ProductCase } from '../data/products'
 
 export const flightPage = asset('experiences/lujiazui.html?v=3')
 const textures = ['ground-start', 'day-start', 'surface', 'rooms-start', 'clouds-start', 'sky', 'fire']
-export const gardenFiles = ['court-0.glb', 'court-1.glb', 'court-trees.glb'].map(n => asset('experiences/' + n))
+const courtResource = (n: string) => asset('experiences/court-light/' + n)
+export const gardenFiles = ['court0.glb', 'court1.glb', 'canopy.glb'].map(courtResource)
+export const gardenMaps = [1, 2].flatMap(i =>
+  ['garden', 'wall', 'step'].map(key => courtResource(key + i + '.webp')))
 
 const hinted = new Set<string>()
 function hint(href: string) {
@@ -21,6 +24,7 @@ export function warmGarden() {
   if (!allowPrefetch()) return
   void import('./garden').catch(() => {})
   gardenFiles.forEach(hint)
+  gardenMaps.slice(0, 3).forEach(warmImage)
 }
 
 const images = new Map<string, HTMLImageElement>()
