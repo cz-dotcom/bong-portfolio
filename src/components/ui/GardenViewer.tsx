@@ -1,3 +1,4 @@
+import { Pause, Play } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { asset } from '../../lib/asset'
 import { allowPrefetch, warmImage, warmGarden } from '../../lib/preloadProducts'
@@ -13,7 +14,8 @@ const photos = originals.map(url => url.replace('.png', '.webp'))
 type Mode = 'photos' | 'video' | 'model'
 
 export default function GardenViewer({ cover }: { cover: string }) {
-  const [mode, setMode] = useState<Mode>('photos')
+  const [mode, setMode] = useState<Mode>(() => allowPrefetch() ? 'model' : 'photos')
+  const [moving, setMoving] = useState(() => !window.matchMedia('(prefers-reduced-motion: reduce)').matches)
   const [photo, setPhoto] = useState(0)
   const [display, setDisplay] = useState(cover)
   const [error, setError] = useState(false)
@@ -25,14 +27,14 @@ export default function GardenViewer({ cover }: { cover: string }) {
   const garden = useRef<Garden | null>(null)
 
   useEffect(() => {
-    if (mode !== 'photos') return
+    if (mode === 'video') return
     setError(false)
     const image = new Image()
     image.onload = () => {
       setDisplay(image.src)
-      warmGarden()
+      if (mode === 'photos') warmGarden()
     }
-    image.onerror = () => setError(true)
+    image.onerror = () => { if (mode === 'photos') setError(true) }
     image.src = photos[photo]
     return () => { image.onload = image.onerror = null }
   }, [photo, mode, attempt])
@@ -67,6 +69,10 @@ export default function GardenViewer({ cover }: { cover: string }) {
     }
   }, [mode, attempt])
 
+  useEffect(() => {
+    if (mode === 'model' && !status) garden.current?.animate(moving)
+  }, [moving, mode, status])
+
   const loadingPhoto = mode === 'photos' && !display.endsWith(photos[photo])
   return (
     <div className="garden">
@@ -77,6 +83,13 @@ export default function GardenViewer({ cover }: { cover: string }) {
         <img src={display} alt="秋庭 · Blender 渲染" />
       ) : null}
       <div className="garden-tools">
+        {mode === 'model' && !status && (
+          <button aria-label={moving ? '暂停水波和落叶' : '播放水波和落叶'}
+            title={moving ? '暂停水波和落叶' : '播放水波和落叶'} onClick={() => setMoving(v => !v)}
+            style={{ paddingInline: 10 }}>
+            {moving ? <Pause size={15} /> : <Play size={15} />}
+          </button>
+        )}
         <button aria-pressed={mode === 'photos'} onClick={() => setMode('photos')}>原画</button>
         <button aria-pressed={mode === 'video'} onClick={() => setMode('video')}>运镜视频</button>
         <button aria-pressed={mode === 'model'} onPointerEnter={() => {

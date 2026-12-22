@@ -3,13 +3,14 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js'
 import { Reflector } from 'three/examples/jsm/objects/Reflector.js'
+import { fallingMaples, stillCourt } from './gardenMotion'
 import { asset } from './asset'
 import { shadeGarden, waterSurface, lanterns } from './gardenMaterials'
 import { gardenFiles, gardenMaps } from './preloadProducts'
 
 const views = [
   { eye: [0, 1.49, 13.5], target: [0, 1.49, -1], lens: 31.5, shift: .071 },
-  { eye: [2.76, 1.58, 7.84], target: [-.60, 2.02, -1], lens: 33, shift: .018 },
+  { eye: [2.76, 2.35, 8.42], target: [-.60, .94, -1], lens: 30, shift: 0 },
   { eye: [5.55, .69, 4.53], target: [4.78, .52, 2.18], lens: 58, shift: 0 },
 ]
 
@@ -92,18 +93,69 @@ export async function createGarden(canvas: HTMLCanvasElement, signal: AbortSigna
   for (let i = 0; i < 16; i++) screen.setMatrixAt(i, new THREE.Matrix4().makeTranslation(-7.48, 4.13, -4.6 + (i + 9) * .314))
   model.add(screen)
   shadeGarden(model, maps, night)
-  const water = waterSurface(night)
-  scene.add(model, water, lanterns(night))
+  scene.add(model, lanterns(night))
+  const leaves = fallingMaples(model, night)
+  const { water, seconds } = waterSurface(night, leaves.impacts)
+  const { target, background } = stillCourt()
+  const motion = new THREE.Scene()
+  motion.add(background, water, leaves.mesh)
+  const reflect = water.onBeforeRender
+  let refreshReflection = true
+  water.onBeforeRender = (gl, _scene, eye, geometry, material, group) => {
+    if (!refreshReflection) return
+    reflect.call(water, gl, scene, eye, geometry, material, group)
+    refreshReflection = false
+  }
 
   let current = 0
   let frame = 0
-  function draw() {
-    if (frame || signal.aborted) return
-    frame = requestAnimationFrame(() => {
-      frame = 0
-      renderer.render(scene, camera)
-    })
+  let dirty = true
+  let running = !window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  let last = 0
+  let time = 2.7
+  function schedule() {
+    if (!frame && !document.hidden && !signal.aborted) frame = requestAnimationFrame(tick)
   }
+  function draw() {
+    dirty = true
+    schedule()
+  }
+  function tick(now: number) {
+    frame = 0
+    if (document.hidden || signal.aborted) return
+    // Camera input renders immediately. The slow wind only needs 30 fps.
+    if (!dirty && now-last < 32) {
+      if (running) schedule()
+      return
+    }
+    if (running && last) time += Math.min(.1,(now-last)/1000)
+    last = now
+    if (dirty) {
+      dirty = false
+      target.setSize(canvas.width, canvas.height)
+      renderer.setRenderTarget(target)
+      renderer.render(scene,camera)
+      renderer.setRenderTarget(null)
+      refreshReflection = true
+    }
+    seconds.value = time
+    leaves.update(time)
+    renderer.render(motion,camera)
+    if (running) schedule()
+  }
+  function animate(value: boolean) {
+    running = value
+    last = 0
+    if (value) schedule()
+  }
+  function visibility() {
+    last = 0
+    if (document.hidden) {
+      cancelAnimationFrame(frame)
+      frame = 0
+    } else draw()
+  }
+  document.addEventListener('visibilitychange', visibility)
   function light(dusk: boolean) {
     night.value = dusk ? 1 : 0
     scene.background = new THREE.Color(dusk ? 0x284e75 : 0xbbcadb)
@@ -139,12 +191,15 @@ export async function createGarden(canvas: HTMLCanvasElement, signal: AbortSigna
   view(0)
   light(false)
   return {
-    light, view,
+    light, view, animate,
     dispose() {
       cancelAnimationFrame(frame)
+      document.removeEventListener('visibilitychange', visibility)
       observer.disconnect()
       orbit.dispose()
       disposeModel(scene)
+      disposeModel(motion)
+      target.dispose()
       maps.forEach(t => t.dispose())
       renderer.dispose()
     },

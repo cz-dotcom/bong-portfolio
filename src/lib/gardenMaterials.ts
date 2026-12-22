@@ -141,7 +141,7 @@ void main(){
 const waterShader = {
   uniforms: {
     tDiffuse: { value: null }, color: { value: null }, textureMatrix: { value: null },
-    night: { value: 0 },
+    night: { value: 0 }, seconds: { value: 0 }, impacts: { value: [] },
   },
   vertexShader: /* glsl */`
     uniform mat4 textureMatrix;
@@ -154,25 +154,36 @@ const waterShader = {
     }`,
   fragmentShader: /* glsl */`
     uniform sampler2D tDiffuse;
-    uniform float night;
+    uniform float night, seconds;
+    uniform vec3 impacts[5];
     varying vec4 mirrored;
     varying vec3 world;
     ${noise}
-    vec2 ring(vec2 p,float radius){
-      float r=length(p);
-      float d=(r-radius)*4.3;
-      return p/max(.01,r)*exp(-d*d)*cos(43.*r)*.072;
+    // The leading ripple advances faster than the trailing capillary waves.
+    vec2 ripple(vec2 q, vec3 drop){
+      if(drop.z<0.) return vec2(0.);
+      vec2 d=q-drop.xy;
+      float r=length(d);
+      float t=drop.z;
+      float front=.61*t;
+      float crest=r-front;
+      float width=.085+.085*t;
+      float fade=smoothstep(0.,.09,t)*(1.-smoothstep(1.35,3.65,t));
+      float packet=exp(-pow(abs(crest+.046)/width,2.));
+      return d/max(.025,r)*cos(crest*45.-2.4*t)*packet*fade*.062/(1.+.72*t);
     }
     void main(){
       vec2 q=world.xz;
-      vec2 wave=vec2(0.);
       vec2 a=vec2(q.x+q.y*.47,q.y-q.x*.12);
-      wave+=vec2(grain(a*vec2(7.,25.)),grain(a*vec2(3.,17.)))-.5;
-      wave*=.009;
-      wave+=vec2(grain(a*vec2(1.7,5.)),grain(a*vec2(3.,8.)))*.006-.003;
-      wave+=ring(q-vec2(1.87,2.07),.92)+ring(q-vec2(-2.83,3.37),1.23)
-        +ring(q-vec2(-3.77,-.63),.60)+ring(q-vec2(2.32,5.94),.66)
-        +ring(q-vec2(-.44,1.6),.39);
+      float t=seconds;
+      vec2 wind=vec2(.62*t,-.82*t);
+      vec2 wave=vec2(grain(a*vec2(7.,25.)+wind),grain(a*vec2(3.,17.)-wind.yx))-.5;
+      wave*=.011;
+      wave+=(vec2(grain(a*vec2(1.7,5.)+wind*.58),grain(a*vec2(3.,8.)-wind*.53))-.5)*.009;
+      wave+=vec2(sin(a.x*4.3+2.6*a.y-t*1.3),sin(a.y*5.8-a.x*2.3+t*1.7))*.0026;
+      vec2 ripples=vec2(0.);
+      for(int i=0;i<5;i++) ripples+=ripple(q,impacts[i]);
+      wave+=ripples;
       vec3 V=normalize(cameraPosition-world);
       vec2 uv=mirrored.xy/mirrored.w+wave*vec2(.37,.67);
       vec3 refl=texture2D(tDiffuse,uv).rgb*.6;
@@ -184,12 +195,14 @@ const waterShader = {
       pond*=edge*(.8+.31*grain(q*.84));
       vec3 c=mix(pond,refl*vec3(.92,.964,1.),f);
       c+=max(refl-vec3(.5),vec3(0.))*.29;
+      float glint=max(0.,dot(ripples,vec2(.55,.84)));
+      c+=mix(vec3(.94,1.,1.),vec3(.63,.49,.32),night)*glint*1.7;
       gl_FragColor=vec4(c,1.);
       #include <colorspace_fragment>
     }`,
 }
 
-export function waterSurface(night: THREE.IUniform<number>) {
+export function waterSurface(night: THREE.IUniform<number>, impacts: THREE.Vector3[]) {
   const water = new Reflector(new THREE.PlaneGeometry(32, 54), {
     textureWidth: 1536, textureHeight: 1024, multisample: 2, clipBias: .0001, shader: waterShader,
   })
@@ -197,7 +210,8 @@ export function waterSurface(night: THREE.IUniform<number>) {
   water.position.z = -12
   const shader = water.material as THREE.ShaderMaterial
   shader.uniforms.night = night
-  return water
+  shader.uniforms.impacts.value = impacts
+  return { water, seconds: shader.uniforms.seconds }
 }
 
 const categories: [string, string][] = [
